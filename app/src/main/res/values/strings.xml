@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">AstroPlan</string>
+    <string name="tab_dashboard">Painel</string>
+    <string name="tab_catalog">Catálogo</string>
+    <string name="tab_planner">Planejar</string>
+    <string name="tab_register">Cadastros</string>
+    <string name="not_informed">Não informado</string>
+    <string name="hero_title">Observações Astronômicas</string>
+    <string name="hero_subtitle">Catálogo, histórico e visibilidade celeste</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "AstroPlan",
+  "description": "Organizador de observações astronômicas e planejador de visibilidade celeste com cálculos de elevação, airmass e crepúsculo astronômico.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

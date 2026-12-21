@@ -1,0 +1,11 @@
+streamlit>=1.35.0
+pandas>=2.2.0
+openpyxl>=3.1.2
+numpy>=1.26.0
+astropy>=6.0.0
+astroplan>=0.10
+matplotlib>=3.8.0
+plotly>=5.22.0
+pytz>=2024.1
+# Descomente a linha abaixo quando migrar para o Google Sheets no deploy:
+# st-gsheets-connection>=0.0.4
