@@ -8,15 +8,18 @@ com estrutura preparada para migração direta ao Google Sheets via `st-gsheets-
 from __future__ import annotations
 
 import datetime as dt
+import io
 import os
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 import astropy.units as u
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import plotly.express as px
+import requests
 import streamlit as st
 from astroplan import FixedTarget, Observer
 from astropy.coordinates import AltAz, EarthLocation, SkyCoord, get_sun
@@ -361,6 +364,7 @@ def evaluate_visibility_period(
     dates = [start_date + dt.timedelta(days=i) for i in range(min(max(total_span, 1), max_days))]
 
     suitable_dates: List[str] = []
+    nightly_rows: List[Dict[str, object]] = []
     best_max_alt = -90.0
     best_date = dates[0]
     best_airmass = np.nan
@@ -372,14 +376,28 @@ def evaluate_visibility_period(
         night_alts = curve["alt_deg"][mask_night]
         if len(night_alts) == 0:
             continue
-        night_max = float(np.nanmax(night_alts))
-        if np.any(night_alts >= min_elev_deg):
+        night_max_idx = int(np.nanargmax(night_alts))
+        night_max = float(night_alts[night_max_idx])
+        night_ams = curve["airmass"][mask_night]
+        night_min_am = float(np.nanmin(night_ams)) if np.any(np.isfinite(night_ams)) else None
+        night_peak_h = float(curve["local_hours"][mask_night][night_max_idx])
+        is_suitable = bool(np.any(night_alts >= min_elev_deg))
+        if is_suitable:
             suitable_dates.append(d.strftime("%d/%m/%Y"))
+        n_status = "✅ Visível" if is_suitable and night_max >= min_elev_deg + 5.0 else ("⚠️ Parcial" if is_suitable else "❌ Não visível")
+        nightly_rows.append(
+            {
+                "Datas": d.strftime("%d/%m/%Y"),
+                "Elevação (°)": round(night_max, 2),
+                "Airmass": None if night_min_am is None else round(night_min_am, 2),
+                "Horário Pico (Local)": f"{int(night_peak_h):02d}:{int((night_peak_h % 1) * 60):02d}",
+                "Status": n_status,
+            }
+        )
         if night_max > best_max_alt or not best_curve:
             best_max_alt = night_max
             best_date = d
             best_curve = curve
-            night_ams = curve["airmass"][mask_night]
             best_airmass = float(np.nanmin(night_ams)) if np.any(np.isfinite(night_ams)) else np.nan
 
     if suitable_dates and best_max_alt >= min_elev_deg + 5.0:
@@ -397,8 +415,147 @@ def evaluate_visibility_period(
         "airmass_min": None if np.isnan(best_airmass) else round(best_airmass, 2),
         "melhor_noite": best_date,
         "amostra_noites": ", ".join(suitable_dates[:5]) if suitable_dates else "—",
+        "nightly_rows": nightly_rows,
         "curve": best_curve,
     }
+
+
+# ==============================================================================
+# INTEGRAÇÃO NASA/JPL (SBDB LOOKUP + HORIZONS) E EXPORTAÇÃO EXCEL (.XLSX)
+# ==============================================================================
+@st.cache_data(ttl=600, show_spinner=False)
+def query_jpl_sbdb(search_term: str) -> Tuple[Optional[Dict[str, object]], Optional[str]]:
+    """Consulta o Small-Body Database Lookup API da NASA/JPL (sem necessidade de chave)."""
+    term = search_term.strip()
+    if not term:
+        return None, "Digite o nome ou número do corpo (ex: 3548 Eurybates ou 433 Eros)."
+    url = f"https://ssd-api.jpl.nasa.gov/sbdb.api?sstr={quote(term)}&phys-par=1"
+    try:
+        resp = requests.get(url, timeout=15)
+        if resp.status_code != 200:
+            return None, f"Erro na API SBDB (HTTP {resp.status_code})."
+        data = resp.json()
+        if "object" not in data:
+            return None, data.get("message", f"Objeto '{term}' não encontrado no SBDB.")
+        obj = data["object"]
+        des = obj.get("des", term)
+        phys_map = {item.get("name"): item.get("value") for item in data.get("phys_par", []) if isinstance(item, dict)}
+        elem_map = {
+            el.get("name"): el.get("value")
+            for el in data.get("orbit", {}).get("elements", [])
+            if isinstance(el, dict)
+        }
+        return {
+            "des": des,
+            "fullname": obj.get("fullname", des),
+            "orbit_class": (obj.get("orbit_class") or {}).get("name", obj.get("kind", "Pequeno Corpo")),
+            "H": pd.to_numeric(phys_map.get("H"), errors="coerce"),
+            "diameter_km": pd.to_numeric(phys_map.get("diameter"), errors="coerce"),
+            "albedo": pd.to_numeric(phys_map.get("albedo"), errors="coerce"),
+            "a_au": pd.to_numeric(elem_map.get("a"), errors="coerce"),
+            "e": pd.to_numeric(elem_map.get("e"), errors="coerce"),
+            "i_deg": pd.to_numeric(elem_map.get("i"), errors="coerce"),
+            "sbdb_url": f"https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr={quote(str(des))}",
+        }, None
+    except Exception as exc:
+        return None, f"Falha ao consultar JPL SBDB: {exc}"
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def query_jpl_horizons(
+    command: str,
+    lat_deg: float,
+    lon_deg: float,
+    alt_m: float,
+    start_date: dt.date,
+    stop_date: dt.date,
+    step_size: str = "1d",
+) -> Tuple[Optional[pd.DataFrame], Optional[str]]:
+    """Puxa efemérides topocêntricas reais (RA, Dec, Az, Elevação, APmag) do JPL Horizons."""
+    alt_km = float(alt_m) / 1000.0
+    site_coord = f"{lon_deg:.5f},{lat_deg:.5f},{alt_km:.3f}"
+    stop_str = f"{stop_date.isoformat()} 23:59" if stop_date == start_date else stop_date.isoformat()
+    params = {
+        "format": "json",
+        "COMMAND": f"'{command.strip()}'",
+        "OBJ_DATA": "'NO'",
+        "MAKE_EPHEM": "'YES'",
+        "EPHEM_TYPE": "'OBSERVER'",
+        "CENTER": "'coord@399'",
+        "COORD_TYPE": "'GEODETIC'",
+        "SITE_COORD": f"'{site_coord}'",
+        "START_TIME": f"'{start_date.isoformat()}'",
+        "STOP_TIME": f"'{stop_str}'",
+        "STEP_SIZE": f"'{step_size}'",
+        "QUANTITIES": "'1,4,9'",
+        "CSV_FORMAT": "'YES'",
+    }
+    try:
+        resp = requests.get("https://ssd.jpl.nasa.gov/api/horizons.api", params=params, timeout=25)
+        if resp.status_code != 200:
+            return None, f"Erro na API Horizons (HTTP {resp.status_code})."
+        data = resp.json()
+        if "error" in data:
+            return None, str(data["error"])
+        result_txt = data.get("result", "")
+        if "Multiple major-bodies" in result_txt or "Matching small-bodies" in result_txt:
+            return None, "Múltiplos corpos encontrados no Horizons. Use o número/designação exata (ex: 3548)."
+        if "$$SOE" not in result_txt or "$$EOE" not in result_txt:
+            return None, "Horizons não retornou bloco de efemérides ($$SOE/$$EOE) para este objeto/período."
+        block = result_txt.split("$$SOE", 1)[1].split("$$EOE", 1)[0].strip()
+        rows = []
+        for line in block.splitlines():
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) < 8:
+                continue
+            ra_parts = parts[3].split()
+            dec_parts = parts[4].split()
+            ra_fmt = f"{ra_parts[0]}h{ra_parts[1]}m{ra_parts[2]}s" if len(ra_parts) == 3 else parts[3]
+            dec_fmt = f"{dec_parts[0]}d{dec_parts[1]}m{dec_parts[2]}s" if len(dec_parts) == 3 else parts[4]
+            rows.append(
+                {
+                    "Datas": parts[0],
+                    "RA": ra_fmt,
+                    "Dec": dec_fmt,
+                    "Azimute (°)": pd.to_numeric(parts[5], errors="coerce"),
+                    "Elevação (°)": pd.to_numeric(parts[6], errors="coerce"),
+                    "Magnitude Aparente": pd.to_numeric(parts[7], errors="coerce"),
+                }
+            )
+        if not rows:
+            return None, "Nenhuma linha de efeméride pôde ser interpretada."
+        return pd.DataFrame(rows), None
+    except Exception as exc:
+        return None, f"Falha ao consultar JPL Horizons: {exc}"
+
+
+def build_visibility_excel_bytes(df_export: pd.DataFrame, sheet_name: str = "Visibilidade") -> bytes:
+    """Gera arquivo Excel (.xlsx) em memória com colunas formatadas."""
+    ordered_cols = [
+        "Datas",
+        "Elevação (°)",
+        "Magnitude Aparente",
+        "Objeto",
+        "Observatório",
+        "Airmass",
+        "Horário Pico (Local)",
+        "Status",
+        "Fonte",
+    ]
+    for c in ordered_cols:
+        if c not in df_export.columns:
+            df_export[c] = "Não informado"
+    df_out = df_export[ordered_cols].copy()
+
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        df_out.to_excel(writer, sheet_name=sheet_name, index=False)
+        ws = writer.sheets[sheet_name]
+        for col_idx, col_name in enumerate(df_out.columns, start=1):
+            col_letter = ws.cell(row=1, column=col_idx).column_letter
+            max_len = max([len(str(col_name))] + [len(str(v)) for v in df_out[col_name].head(200).tolist()])
+            ws.column_dimensions[col_letter].width = min(max_len + 4, 42)
+    return buffer.getvalue()
 
 
 def plot_elevation_airmass(curve: Dict[str, np.ndarray], target_name: str, site_name: str, min_elev: float, night_date: dt.date):
@@ -565,6 +722,111 @@ with tab2:
 # ABA 3: PLANEJADOR DE VISIBILIDADE
 # ------------------------------------------------------------------------------
 with tab3:
+    # Consulta NASA/JPL Small-Body Database Lookup + Horizons
+    with st.expander("🛰️ Consultar Base NASA/JPL (Small-Body Database Lookup & Horizons)", expanded=True):
+        sc1, sc2, sc3 = st.columns([3, 1.5, 1])
+        sbdb_query = sc1.text_input(
+            "Buscar asteroide/cometa no SBDB:",
+            placeholder="Ex: 3548 Eurybates, 623 Chimaera, 13294 Rockox, 433 Eros",
+            key="sbdb_query_input",
+        )
+        sbdb_site_name = sc2.selectbox(
+            "Observatório para efemérides:",
+            observatorios_df["nome"].tolist() if not observatorios_df.empty else ["Não informado"],
+            key="sbdb_site_select",
+        )
+        buscar_sbdb = sc3.button("Buscar SBDB", use_container_width=True)
+
+        if buscar_sbdb:
+            with st.spinner("Consultando JPL Small-Body Database..."):
+                info, err = query_jpl_sbdb(sbdb_query)
+                if err:
+                    st.error(err)
+                else:
+                    st.session_state["sbdb_info"] = info
+                    st.session_state.pop("horizons_df", None)
+
+        if "sbdb_info" in st.session_state:
+            info = st.session_state["sbdb_info"]
+            st.success(f"**{info['fullname']}** — Classe: `{info['orbit_class']}` • [Abrir no JPL SBDB]({info['sbdb_url']})")
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Mag. Absoluta (H)", f"{info['H']:.2f}" if pd.notna(info["H"]) else "—")
+            m2.metric("Diâmetro (km)", f"{info['diameter_km']:.2f}" if pd.notna(info["diameter_km"]) else "—")
+            m3.metric("Semieixo maior (a)", f"{info['a_au']:.3f} AU" if pd.notna(info["a_au"]) else "—")
+            m4.metric("Excentricidade (e)", f"{info['e']:.3f}" if pd.notna(info["e"]) else "—")
+
+            b_col1, b_col2 = st.columns(2)
+            puxar_horizons = b_col1.button("Puxar Efemérides Reais (JPL Horizons)", type="primary", use_container_width=True)
+            salvar_sbdb = b_col2.button("Adicionar Objeto ao Catálogo", use_container_width=True)
+
+            if puxar_horizons and not observatorios_df.empty:
+                s_row = observatorios_df[observatorios_df["nome"] == sbdb_site_name].iloc[0]
+                d_i = st.session_state.get("planner_data_ini", dt.date.today())
+                d_f = st.session_state.get("planner_data_fim", dt.date.today() + dt.timedelta(days=14))
+                with st.spinner("Consultando efemérides topocêntricas no JPL Horizons..."):
+                    hdf, herr = query_jpl_horizons(
+                        command=str(info["des"]),
+                        lat_deg=float(s_row["latitude"]),
+                        lon_deg=float(s_row["longitude"]),
+                        alt_m=float(s_row.get("altitude_m", 0.0) or 0.0),
+                        start_date=d_i,
+                        stop_date=d_f,
+                    )
+                    if herr:
+                        st.error(herr)
+                    else:
+                        hdf["Objeto"] = info["fullname"]
+                        hdf["Observatório"] = sbdb_site_name
+                        hdf["Airmass"] = hdf["Elevação (°)"].apply(
+                            lambda el: round(1.0 / np.sin(np.radians(el)), 2) if pd.notna(el) and el > 2.0 else None
+                        )
+                        hdf["Horário Pico (Local)"] = "UT (Horizons)"
+                        hdf["Status"] = hdf["Elevação (°)"].apply(
+                            lambda el: "✅ Visível" if pd.notna(el) and el >= 35.0 else ("⚠️ Parcial" if pd.notna(el) and el >= 30.0 else "❌ Não visível")
+                        )
+                        hdf["Fonte"] = "JPL Horizons"
+                        st.session_state["horizons_df"] = hdf
+
+            if salvar_sbdb:
+                ra_save = "Não informado"
+                dec_save = "Não informado"
+                mag_save = float(info["H"]) if pd.notna(info["H"]) else np.nan
+                if "horizons_df" in st.session_state and not st.session_state["horizons_df"].empty:
+                    first_h = st.session_state["horizons_df"].iloc[0]
+                    ra_save = str(first_h["RA"])
+                    dec_save = str(first_h["Dec"])
+                    if pd.notna(first_h["Magnitude Aparente"]):
+                        mag_save = float(first_h["Magnitude Aparente"])
+                nova_linha = pd.DataFrame(
+                    [
+                        {
+                            "id_objeto": int(len(objetos_df) + 1),
+                            "nome": str(info["fullname"]),
+                            "ra": ra_save,
+                            "dec": dec_save,
+                            "tipo": str(info["orbit_class"]),
+                            "magnitude": mag_save,
+                            "observatorios_observados": "Não informado",
+                            "link_fonte": str(info["sbdb_url"]),
+                            "tempo_total_obs_h": 0.0,
+                        }
+                    ]
+                )
+                save_to_excel(pd.concat([objetos_df, nova_linha], ignore_index=True), observatorios_df, observacoes_df)
+                st.success(f"'{info['fullname']}' salvo no catálogo!")
+
+            if "horizons_df" in st.session_state:
+                hdf_show = st.session_state["horizons_df"]
+                st.dataframe(hdf_show, use_container_width=True, hide_index=True)
+                xlsx_horizons = build_visibility_excel_bytes(hdf_show, sheet_name="Efemerides_Horizons")
+                st.download_button(
+                    label="📥 Baixar Efemérides Horizons em Excel (.xlsx)",
+                    data=xlsx_horizons,
+                    file_name=f"efemerides_{str(info['des']).replace(' ', '_')}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
+
+    st.divider()
     modo = st.radio(
         "Modo de Pesquisa:",
         ["Pesquisar por Objeto", "Pesquisar por Observatório"],
@@ -573,9 +835,9 @@ with tab3:
 
     p1, p2, p3 = st.columns(3)
     with p1:
-        data_ini = st.date_input("Data inicial", value=dt.date.today())
+        data_ini = st.date_input("Data inicial", value=dt.date.today(), key="planner_data_ini")
     with p2:
-        data_fim = st.date_input("Data final", value=dt.date.today() + dt.timedelta(days=14))
+        data_fim = st.date_input("Data final", value=dt.date.today() + dt.timedelta(days=14), key="planner_data_fim")
     with p3:
         elev_min = st.slider("Elevação mínima (°)", min_value=10, max_value=70, value=30, step=5)
 
@@ -583,6 +845,7 @@ with tab3:
         st.error("A data final deve ser igual ou posterior à data inicial.")
     elif modo == "Pesquisar por Objeto":
         usar_manual = st.checkbox("Digitar RA/Dec manualmente")
+        alvo_mag = None
         if usar_manual:
             mc1, mc2, mc3 = st.columns(3)
             alvo_nome = mc1.text_input("Nome do alvo", value="Alvo Manual")
@@ -597,6 +860,7 @@ with tab3:
                 alvo_nome = st.selectbox("Selecione o Objeto do Catálogo", nomes_obj)
                 row_obj = objetos_df[objetos_df["nome"] == alvo_nome].iloc[0]
                 alvo_ra, alvo_dec = row_obj["ra"], row_obj["dec"]
+                alvo_mag = None if pd.isna(row_obj["magnitude"]) else float(row_obj["magnitude"])
                 st.caption(f"Coordenadas: **RA `{alvo_ra}`** • **Dec `{alvo_dec}`** • Mag `{row_obj['magnitude']}`")
 
         if st.button("Calcular Visibilidade nos Observatórios", type="primary"):
@@ -605,6 +869,7 @@ with tab3:
                 st.error(err)
             else:
                 resultados = []
+                export_rows = []
                 curvas = {}
                 with st.spinner("Calculando efemérides com astropy/astroplan..."):
                     for _, site_row in observatorios_df.iterrows():
@@ -621,15 +886,38 @@ with tab3:
                                 "Amostra de Noites Aptas": res["amostra_noites"],
                             }
                         )
+                        for nr in res["nightly_rows"]:
+                            export_rows.append(
+                                {
+                                    "Datas": nr["Datas"],
+                                    "Elevação (°)": nr["Elevação (°)"],
+                                    "Magnitude Aparente": alvo_mag,
+                                    "Objeto": alvo_nome,
+                                    "Observatório": site_row["nome"],
+                                    "Airmass": nr["Airmass"],
+                                    "Horário Pico (Local)": nr["Horário Pico (Local)"],
+                                    "Status": nr["Status"],
+                                    "Fonte": "Astropy/Astroplan",
+                                }
+                            )
                         curvas[site_row["nome"]] = (res["curve"], res["melhor_noite"])
 
                 st.session_state["vis_obj_res"] = pd.DataFrame(resultados)
+                st.session_state["vis_obj_export_df"] = pd.DataFrame(export_rows)
                 st.session_state["vis_obj_curves"] = curvas
                 st.session_state["vis_obj_name"] = alvo_nome
                 st.session_state["vis_obj_elev"] = float(elev_min)
 
         if "vis_obj_res" in st.session_state:
             st.dataframe(st.session_state["vis_obj_res"], use_container_width=True, hide_index=True)
+            if "vis_obj_export_df" in st.session_state and not st.session_state["vis_obj_export_df"].empty:
+                xlsx_bytes = build_visibility_excel_bytes(st.session_state["vis_obj_export_df"], sheet_name="Visibilidade")
+                st.download_button(
+                    label="📥 Exportar Planejamento em Excel (.xlsx) — Datas, Elevação, Magnitude, Objeto e Observatório",
+                    data=xlsx_bytes,
+                    file_name="planejador_visibilidade.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
             curvas = st.session_state["vis_obj_curves"]
             obs_grafico = st.selectbox("Observatório para o gráfico Elevação / Airmass:", list(curvas.keys()))
             curve_data, best_night = curvas[obs_grafico]
@@ -652,9 +940,11 @@ with tab3:
             if st.button("Listar Objetos Visíveis", type="primary"):
                 obs = build_observer(site_row)
                 linhas = []
+                export_rows = []
                 curvas_site = {}
                 with st.spinner("Avaliando catálogo..."):
                     for _, o_row in objetos_df.iterrows():
+                        obj_mag = None if pd.isna(o_row["magnitude"]) else float(o_row["magnitude"])
                         coord, err = parse_skycoord_safe(o_row["ra"], o_row["dec"])
                         if err or coord is None:
                             linhas.append(
@@ -683,15 +973,38 @@ with tab3:
                                 "Detalhe": res["amostra_noites"],
                             }
                         )
+                        for nr in res["nightly_rows"]:
+                            export_rows.append(
+                                {
+                                    "Datas": nr["Datas"],
+                                    "Elevação (°)": nr["Elevação (°)"],
+                                    "Magnitude Aparente": obj_mag,
+                                    "Objeto": o_row["nome"],
+                                    "Observatório": site_escolhido,
+                                    "Airmass": nr["Airmass"],
+                                    "Horário Pico (Local)": nr["Horário Pico (Local)"],
+                                    "Status": nr["Status"],
+                                    "Fonte": "Astropy/Astroplan",
+                                }
+                            )
                         curvas_site[o_row["nome"]] = (res["curve"], res["melhor_noite"])
 
                 st.session_state["vis_site_res"] = pd.DataFrame(linhas)
+                st.session_state["vis_site_export_df"] = pd.DataFrame(export_rows)
                 st.session_state["vis_site_curves"] = curvas_site
                 st.session_state["vis_site_name"] = site_escolhido
                 st.session_state["vis_site_elev"] = float(elev_min)
 
             if "vis_site_res" in st.session_state:
                 st.dataframe(st.session_state["vis_site_res"], use_container_width=True, hide_index=True)
+                if "vis_site_export_df" in st.session_state and not st.session_state["vis_site_export_df"].empty:
+                    xlsx_bytes = build_visibility_excel_bytes(st.session_state["vis_site_export_df"], sheet_name="Visibilidade_Local")
+                    st.download_button(
+                        label="📥 Exportar Planejamento em Excel (.xlsx) — Datas, Elevação, Magnitude, Objeto e Observatório",
+                        data=xlsx_bytes,
+                        file_name="planejador_por_observatorio.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    )
                 curvas_site = st.session_state["vis_site_curves"]
                 if curvas_site:
                     obj_plot = st.selectbox("Objeto para visualizar Elevação / Airmass:", list(curvas_site.keys()))

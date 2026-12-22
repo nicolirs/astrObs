@@ -148,6 +148,20 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
         }
     }
 
+    val createExcelLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val xlsxBytes = withContext(Dispatchers.Default) { vm.buildVisibilityExcelBytes() }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(xlsxBytes) }
+                }
+                snackbarHostState.showSnackbar("Planilha Excel (.xlsx) exportada com sucesso!")
+            }
+        }
+    }
+
     val triggerImport: (CsvImportTarget) -> Unit = { target ->
         pendingImportTarget = target
         openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
@@ -240,6 +254,10 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
                             onUpdatePlanner = vm::updatePlanner,
                             onCalculate = vm::calculateVisibility,
                             onSelectChartObservatory = vm::selectChartObservatory,
+                            onSearchSbdb = { vm.searchSbdb() },
+                            onFetchHorizons = vm::fetchHorizonsForSbdb,
+                            onSaveSbdbToCatalog = vm::saveSbdbToCatalog,
+                            onExportExcel = { createExcelLauncher.launch("visibilidade_astroplan.xlsx") },
                         )
                         AppTab.REGISTER -> RegisterScreen(
                             objects = state.objects,

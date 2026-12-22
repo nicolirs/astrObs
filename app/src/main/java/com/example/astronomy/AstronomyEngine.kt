@@ -99,6 +99,14 @@ enum class VisibilityStatus(val label: String) {
     NOT_VISIBLE("Não visível"),
 }
 
+data class NightlyVisibilitySummary(
+    val date: DateYmd,
+    val maxAltitudeDeg: Double,
+    val minAirmass: Double?,
+    val peakHourLocal: Double,
+    val status: VisibilityStatus,
+)
+
 data class ObservatoryVisibilityResult(
     val observatory: Observatory,
     val status: VisibilityStatus,
@@ -111,6 +119,7 @@ data class ObservatoryVisibilityResult(
     val peakHourLocal: Double,
     val visibleHoursBestNight: Double,
     val profile: List<NightSample>,
+    val nightlySummaries: List<NightlyVisibilitySummary> = emptyList(),
 )
 
 data class ObjectVisibilityResult(
@@ -124,6 +133,7 @@ data class ObjectVisibilityResult(
     val visibleHoursBestNight: Double,
     val peakHourLocal: Double,
     val parseError: String? = null,
+    val nightlySummaries: List<NightlyVisibilitySummary> = emptyList(),
 )
 
 object AstronomyEngine {
@@ -235,6 +245,7 @@ object AstronomyEngine {
             var overallPeakLocal = 0.0
             var overallVisibleHours = 0.0
             val suitableDates = mutableListOf<DateYmd>()
+            val nightlySummaries = mutableListOf<NightlyVisibilitySummary>()
 
             for (date in dates) {
                 val profile = computeNightProfile(coord, obs.latitude, obs.longitude, date)
@@ -242,12 +253,27 @@ object AstronomyEngine {
                 val peak = astroPoints.maxByOrNull { it.altitudeDeg }
                 val visibleCount = astroPoints.count { it.altitudeDeg >= minElevationDeg }
                 val visibleHours = visibleCount * NIGHT_STEP_HOURS
+                val peakAlt = peak?.altitudeDeg ?: -90.0
+                val nightStatus = when {
+                    visibleCount > 0 && peakAlt >= minElevationDeg + 5.0 -> VisibilityStatus.VISIBLE
+                    visibleCount > 0 -> VisibilityStatus.PARTIAL
+                    else -> VisibilityStatus.NOT_VISIBLE
+                }
+
+                nightlySummaries.add(
+                    NightlyVisibilitySummary(
+                        date = date,
+                        maxAltitudeDeg = peakAlt,
+                        minAirmass = if (peakAlt > 1.0) computeAirmass(peakAlt) else null,
+                        peakHourLocal = peak?.hourLocal ?: 0.0,
+                        status = nightStatus,
+                    )
+                )
 
                 if (visibleCount > 0) {
                     suitableDates.add(date)
                 }
 
-                val peakAlt = peak?.altitudeDeg ?: -90.0
                 if (peakAlt > overallMaxAlt || overallBestProfile.isEmpty()) {
                     overallMaxAlt = peakAlt
                     bestNight = date
@@ -276,6 +302,7 @@ object AstronomyEngine {
                 peakHourLocal = overallPeakLocal,
                 visibleHoursBestNight = overallVisibleHours,
                 profile = overallBestProfile,
+                nightlySummaries = nightlySummaries,
             )
         }.sortedByDescending { it.maxAltitudeDeg }
     }
@@ -311,14 +338,29 @@ object AstronomyEngine {
                     var peakLocal = 0.0
                     var bestHours = 0.0
                     var suitableCount = 0
+                    val nightlySummaries = mutableListOf<NightlyVisibilitySummary>()
 
                     for (date in dates) {
                         val profile = computeNightProfile(parsed.coord, observatory.latitude, observatory.longitude, date)
                         val astroPoints = profile.filter { it.isAstronomicalNight }
                         val peak = astroPoints.maxByOrNull { it.altitudeDeg }
                         val visCount = astroPoints.count { it.altitudeDeg >= minElevationDeg }
-                        if (visCount > 0) suitableCount++
                         val peakAlt = peak?.altitudeDeg ?: -90.0
+                        val nightStatus = when {
+                            visCount > 0 && peakAlt >= minElevationDeg + 5.0 -> VisibilityStatus.VISIBLE
+                            visCount > 0 -> VisibilityStatus.PARTIAL
+                            else -> VisibilityStatus.NOT_VISIBLE
+                        }
+                        nightlySummaries.add(
+                            NightlyVisibilitySummary(
+                                date = date,
+                                maxAltitudeDeg = peakAlt,
+                                minAirmass = if (peakAlt > 1.0) computeAirmass(peakAlt) else null,
+                                peakHourLocal = peak?.hourLocal ?: 0.0,
+                                status = nightStatus,
+                            )
+                        )
+                        if (visCount > 0) suitableCount++
                         if (peakAlt > maxAlt) {
                             maxAlt = peakAlt
                             bestNight = date
@@ -342,6 +384,7 @@ object AstronomyEngine {
                         minAirmass = if (maxAlt > 1.0) computeAirmass(maxAlt) else null,
                         visibleHoursBestNight = bestHours,
                         peakHourLocal = peakLocal,
+                        nightlySummaries = nightlySummaries,
                     )
                 }
             }

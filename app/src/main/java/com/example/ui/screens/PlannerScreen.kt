@@ -19,11 +19,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
@@ -31,8 +35,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -53,6 +59,7 @@ import com.example.astronomy.ObservatoryVisibilityResult
 import com.example.astronomy.VisibilityStatus
 import com.example.data.AstroObject
 import com.example.data.Observatory
+import com.example.data.SbdbBodyInfo
 import com.example.data.orNotInformed
 import com.example.ui.PlannerMode
 import com.example.ui.PlannerState
@@ -71,6 +78,10 @@ fun PlannerScreen(
     onUpdatePlanner: ((PlannerState) -> PlannerState) -> Unit,
     onCalculate: () -> Unit,
     onSelectChartObservatory: (Long) -> Unit,
+    onSearchSbdb: () -> Unit,
+    onFetchHorizons: () -> Unit,
+    onSaveSbdbToCatalog: () -> Unit,
+    onExportExcel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -90,11 +101,22 @@ fun PlannerScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "Cálculo de elevação, massa de ar (airmass) e noite astronômica (Sol < -18°).",
+                    text = "Elevação, massa de ar, efemérides NASA/JPL (SBDB & Horizons) e exportação Excel.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+
+        // NASA/JPL Small-Body Database Lookup Card
+        item {
+            SbdbLookupCard(
+                state = state,
+                onQueryChange = { q -> onUpdatePlanner { it.copy(sbdbQuery = q, sbdbError = null) } },
+                onSearchSbdb = onSearchSbdb,
+                onFetchHorizons = onFetchHorizons,
+                onSaveSbdbToCatalog = onSaveSbdbToCatalog,
+            )
         }
 
         // Mode selector
@@ -165,6 +187,7 @@ fun PlannerScreen(
                                                     selectedObjectName = obj.nome,
                                                     manualRa = obj.ra,
                                                     manualDec = obj.dec,
+                                                    horizonsPoints = emptyList(),
                                                 )
                                             }
                                         },
@@ -174,7 +197,8 @@ fun PlannerScreen(
                             }
                             objects.find { it.nome == state.selectedObjectName }?.let { sel ->
                                 Text(
-                                    text = "RA ${sel.ra}  •  Dec ${sel.dec}",
+                                    text = "RA ${sel.ra}  •  Dec ${sel.dec}" +
+                                        (sel.magnitude?.let { String.format(Locale.ROOT, "  •  Mag %.1f", it) } ?: ""),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = CyanPrimary,
                                 )
@@ -298,7 +322,76 @@ fun PlannerScreen(
             }
         }
 
-        // Results
+        // Results + Excel Export button
+        if (state.hasCalculated || state.horizonsPoints.isNotEmpty()) {
+            item {
+                OutlinedButton(
+                    onClick = onExportExcel,
+                    modifier = Modifier
+                        .widthIn(max = 840.dp)
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("planner_export_excel_button"),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp), tint = EmeraldVisible)
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = if (state.horizonsPoints.isNotEmpty()) {
+                            "Exportar Excel (.xlsx) — JPL Horizons"
+                        } else {
+                            "Exportar Excel (.xlsx) — Visibilidade"
+                        },
+                        color = EmeraldVisible,
+                    )
+                }
+            }
+        }
+
+        // Horizons ephemeris preview table if loaded
+        if (state.horizonsPoints.isNotEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Efemérides JPL Horizons (${state.horizonsPoints.size} datas)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AmberSecondary,
+                        )
+                        state.horizonsPoints.take(6).forEach { pt ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(pt.dateUtc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    "El ${pt.elevationDeg?.let { String.format(Locale.ROOT, "%.1f°", it) } ?: "—"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CyanPrimary,
+                                )
+                                Text(
+                                    "Mag ${pt.apparentMag?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "—"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AmberSecondary,
+                                )
+                            }
+                        }
+                        if (state.horizonsPoints.size > 6) {
+                            Text(
+                                text = "… e mais ${state.horizonsPoints.size - 6} linhas incluídas no arquivo Excel.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (state.hasCalculated) {
             if (state.mode == PlannerMode.BY_OBJECT) {
                 val activeChartResult = state.objectResults.find {
@@ -350,6 +443,124 @@ fun PlannerScreen(
         }
 
         item { Spacer(Modifier.height(14.dp)) }
+    }
+}
+
+@Composable
+private fun SbdbLookupCard(
+    state: PlannerState,
+    onQueryChange: (String) -> Unit,
+    onSearchSbdb: () -> Unit,
+    onFetchHorizons: () -> Unit,
+    onSaveSbdbToCatalog: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(18.dp),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.TravelExplore, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(20.dp))
+                Text(
+                    text = "Consulta NASA/JPL (SBDB & Horizons)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = "Busque asteroides ou cometas no Small-Body Database Lookup e puxe efemérides reais (RA, Dec, magnitude aparente e elevação).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = state.sbdbQuery,
+                    onValueChange = onQueryChange,
+                    placeholder = { Text("Ex: 3548 Eurybates ou 433 Eros") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).testTag("sbdb_search_input"),
+                )
+                Button(
+                    onClick = onSearchSbdb,
+                    enabled = !state.isSearchingSbdb,
+                    modifier = Modifier.height(52.dp).testTag("sbdb_search_button"),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    if (state.isSearchingSbdb) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    } else {
+                        Icon(Icons.Rounded.Search, contentDescription = "Buscar no SBDB")
+                    }
+                }
+            }
+
+            state.sbdbError?.let { err ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = CoralWarning, modifier = Modifier.size(16.dp))
+                    Text(err, style = MaterialTheme.typography.bodySmall, color = CoralWarning)
+                }
+            }
+
+            state.sbdbInfo?.let { info ->
+                SbdbInfoSummary(
+                    info = info,
+                    isFetchingHorizons = state.isFetchingHorizons,
+                    onFetchHorizons = onFetchHorizons,
+                    onSaveSbdbToCatalog = onSaveSbdbToCatalog,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SbdbInfoSummary(
+    info: SbdbBodyInfo,
+    isFetchingHorizons: Boolean,
+    onFetchHorizons: () -> Unit,
+    onSaveSbdbToCatalog: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        Text(info.fullName, style = MaterialTheme.typography.titleMedium, color = CyanPrimary)
+        Text("Classe orbital: ${info.orbitClass}  •  Designação: ${info.designation}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+            MetricMini("Mag Abs (H)", info.absoluteMagnitudeH?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "—")
+            MetricMini("Diâmetro", info.diameterKm?.let { String.format(Locale.ROOT, "%.1f km", it) } ?: "—")
+            MetricMini("a (AU)", info.semiMajorAxisAu?.let { String.format(Locale.ROOT, "%.3f", it) } ?: "—")
+            MetricMini("e", info.eccentricity?.let { String.format(Locale.ROOT, "%.3f", it) } ?: "—")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = onFetchHorizons,
+                enabled = !isFetchingHorizons,
+                modifier = Modifier.weight(1f).height(48.dp).testTag("horizons_fetch_button"),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                if (isFetchingHorizons) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                } else {
+                    Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.size(6.dp))
+                Text("Efemérides", maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = onSaveSbdbToCatalog,
+                modifier = Modifier.weight(1f).height(48.dp).testTag("sbdb_save_catalog_button"),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(6.dp))
+                Text("Salvar Alvo", maxLines = 1)
+            }
+        }
     }
 }
 

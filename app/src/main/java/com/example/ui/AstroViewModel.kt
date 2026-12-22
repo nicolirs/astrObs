@@ -12,8 +12,14 @@ import com.example.data.AstroDatabase
 import com.example.data.AstroObject
 import com.example.data.AstroRepository
 import com.example.data.CsvHelper
+import com.example.data.ExcelExporter
+import com.example.data.HorizonsEphemerisPoint
+import com.example.data.JplAstroClient
+import com.example.data.JplResult
 import com.example.data.Observation
 import com.example.data.Observatory
+import com.example.data.SbdbBodyInfo
+import com.example.data.VisibilityExportRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +63,14 @@ data class PlannerState(
     val hasCalculated: Boolean = false,
     val isCalculating: Boolean = false,
     val targetLabelComputed: String = "",
+    val targetMagnitudeComputed: Double? = null,
+    // NASA/JPL Small-Body Database Lookup & Horizons
+    val sbdbQuery: String = "",
+    val isSearchingSbdb: Boolean = false,
+    val sbdbInfo: SbdbBodyInfo? = null,
+    val sbdbError: String? = null,
+    val horizonsPoints: List<HorizonsEphemerisPoint> = emptyList(),
+    val isFetchingHorizons: Boolean = false,
 )
 
 data class DashboardStats(
@@ -206,6 +220,7 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
                                 isCalculating = false,
                                 hasCalculated = true,
                                 targetLabelComputed = label,
+                                targetMagnitudeComputed = if (p.useManualCoords) null else chosenObj?.magnitude,
                                 objectResults = results,
                                 selectedChartObservatoryId = results.firstOrNull()?.observatory?.idObservatorio,
                                 errorMessage = null,
@@ -239,6 +254,181 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectChartObservatory(observatoryId: Long) {
         _planner.update { it.copy(selectedChartObservatoryId = observatoryId) }
+    }
+
+    fun searchSbdb(query: String? = null) {
+        val q = (query ?: _planner.value.sbdbQuery).trim()
+        if (q.isEmpty()) {
+            _planner.update { it.copy(sbdbError = "Digite um nome ou número (ex: 3548 ou 433 Eros).") }
+            return
+        }
+        _planner.update { it.copy(sbdbQuery = q, isSearchingSbdb = true, sbdbError = null, sbdbInfo = null, horizonsPoints = emptyList()) }
+        viewModelScope.launch {
+            when (val res = JplAstroClient.lookupSmallBody(q)) {
+                is JplResult.Success -> {
+                    _planner.update {
+                        it.copy(
+                            isSearchingSbdb = false,
+                            sbdbInfo = res.data,
+                            sbdbError = null,
+                            manualLabel = res.data.fullName,
+                        )
+                    }
+                    emitMessage("Dados carregados do JPL SBDB para ${res.data.fullName}.")
+                }
+                is JplResult.Error -> {
+                    _planner.update { it.copy(isSearchingSbdb = false, sbdbError = res.message) }
+                }
+            }
+        }
+    }
+
+    fun fetchHorizonsForSbdb() {
+        val p = _planner.value
+        val cmd = p.sbdbInfo?.designation ?: p.sbdbQuery.trim()
+        if (cmd.isEmpty()) {
+            _planner.update { it.copy(sbdbError = "Consulte um objeto no SBDB primeiro.") }
+            return
+        }
+        val site = observatories.value.find { it.idObservatorio == p.selectedChartObservatoryId }
+            ?: observatories.value.find { it.idObservatorio == p.selectedObservatoryId }
+            ?: observatories.value.firstOrNull()
+        if (site == null) {
+            _planner.update { it.copy(sbdbError = "Cadastre ao menos um observatório.") }
+            return
+        }
+        val startDate = DateYmd.parse(p.startDateText) ?: DateYmd.todayUtc()
+        val endDate = DateYmd.parse(p.endDateText) ?: startDate.plusDays(7)
+        _planner.update { it.copy(isFetchingHorizons = true, sbdbError = null) }
+        viewModelScope.launch {
+            when (
+                val res = JplAstroClient.fetchHorizonsEphemeris(
+                    command = cmd,
+                    latDeg = site.latitude,
+                    lonDeg = site.longitude,
+                    altM = site.altitudeM,
+                    startDateIso = startDate.formatIso(),
+                    stopDateIso = endDate.formatIso(),
+                )
+            ) {
+                is JplResult.Success -> {
+                    val firstPt = res.data.first()
+                    _planner.update {
+                        it.copy(
+                            isFetchingHorizons = false,
+                            horizonsPoints = res.data,
+                            useManualCoords = true,
+                            mode = PlannerMode.BY_OBJECT,
+                            manualLabel = it.sbdbInfo?.fullName ?: cmd,
+                            manualRa = firstPt.raStr,
+                            manualDec = firstPt.decStr,
+                            targetMagnitudeComputed = firstPt.apparentMag ?: it.targetMagnitudeComputed,
+                        )
+                    }
+                    emitMessage("${res.data.size} efemérides carregadas do JPL Horizons (${site.nome})!")
+                    calculateVisibility()
+                }
+                is JplResult.Error -> {
+                    _planner.update { it.copy(isFetchingHorizons = false, sbdbError = res.message) }
+                }
+            }
+        }
+    }
+
+    fun saveSbdbToCatalog() {
+        val info = _planner.value.sbdbInfo ?: return
+        val firstPt = _planner.value.horizonsPoints.firstOrNull()
+        viewModelScope.launch {
+            repository.addObject(
+                AstroObject(
+                    nome = info.fullName,
+                    ra = firstPt?.raStr ?: _planner.value.manualRa,
+                    dec = firstPt?.decStr ?: _planner.value.manualDec,
+                    tipo = info.orbitClass,
+                    magnitude = firstPt?.apparentMag ?: info.absoluteMagnitudeH,
+                    observatoriosObservados = "",
+                    linkFonte = info.lookupUrl,
+                    tempoTotalObsH = 0.0,
+                )
+            )
+            emitMessage("\"${info.fullName}\" salvo no catálogo!")
+        }
+    }
+
+    fun buildVisibilityExcelBytes(): ByteArray {
+        val p = _planner.value
+        val rows = mutableListOf<VisibilityExportRow>()
+
+        // Prefer Horizons ephemerides when available for the target
+        if (p.mode == PlannerMode.BY_OBJECT && p.horizonsPoints.isNotEmpty()) {
+            val activeSite = observatories.value.find { it.idObservatorio == p.selectedChartObservatoryId }
+                ?: observatories.value.firstOrNull()
+            val siteName = activeSite?.nome ?: "Não informado"
+            val objName = p.sbdbInfo?.fullName ?: p.targetLabelComputed.ifBlank { p.manualLabel }
+            p.horizonsPoints.forEach { pt ->
+                val elev = pt.elevationDeg
+                val st = when {
+                    elev == null -> "Não informado"
+                    elev >= p.minElevationDeg + 5.0 -> "Visível"
+                    elev >= p.minElevationDeg -> "Parcial"
+                    else -> "Não visível"
+                }
+                rows.add(
+                    VisibilityExportRow(
+                        data = pt.dateUtc,
+                        elevacaoGraus = elev,
+                        magnitudeAparente = pt.apparentMag,
+                        objeto = objName,
+                        observatorio = siteName,
+                        airmass = elev?.let { AstronomyEngine.computeAirmass(it) },
+                        horarioPico = "UT (Horizons)",
+                        status = st,
+                        fonte = "JPL Horizons",
+                    )
+                )
+            }
+        } else if (p.mode == PlannerMode.BY_OBJECT) {
+            val objName = p.targetLabelComputed.ifBlank { p.selectedObjectName }
+            val fallbackMag = p.targetMagnitudeComputed ?: p.sbdbInfo?.absoluteMagnitudeH
+            p.objectResults.forEach { siteRes ->
+                siteRes.nightlySummaries.forEach { ns ->
+                    rows.add(
+                        VisibilityExportRow(
+                            data = ns.date.formatBr(),
+                            elevacaoGraus = ns.maxAltitudeDeg,
+                            magnitudeAparente = fallbackMag,
+                            objeto = objName,
+                            observatorio = siteRes.observatory.nome,
+                            airmass = ns.minAirmass,
+                            horarioPico = AstronomyEngine.formatLocalHour(ns.peakHourLocal),
+                            status = ns.status.label,
+                            fonte = "Cálculo Local",
+                        )
+                    )
+                }
+            }
+        } else {
+            val siteName = p.targetLabelComputed
+            p.observatoryResults.forEach { objRes ->
+                objRes.nightlySummaries.forEach { ns ->
+                    rows.add(
+                        VisibilityExportRow(
+                            data = ns.date.formatBr(),
+                            elevacaoGraus = ns.maxAltitudeDeg,
+                            magnitudeAparente = objRes.astroObject.magnitude,
+                            objeto = objRes.astroObject.nome,
+                            observatorio = siteName,
+                            airmass = ns.minAirmass,
+                            horarioPico = AstronomyEngine.formatLocalHour(ns.peakHourLocal),
+                            status = ns.status.label,
+                            fonte = "Cálculo Local",
+                        )
+                    )
+                }
+            }
+        }
+
+        return ExcelExporter.buildVisibilityWorkbook(rows)
     }
 
     fun addObject(
