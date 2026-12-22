@@ -17,13 +17,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.TableChart
-import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +57,9 @@ import com.example.ui.AppTab
 import com.example.ui.AstroViewModel
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.ModelsAndCurvesScreen
 import com.example.ui.screens.PlannerScreen
+import com.example.ui.screens.ReferencesScreen
 import com.example.ui.screens.RegisterScreen
 import com.example.ui.theme.AstroPlanTheme
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +84,12 @@ private enum class CsvImportTarget {
     OBSERVATIONS,
 }
 
+private enum class ExcelExportTarget {
+    VISIBILITY,
+    ALCDEF,
+    REFERENCES,
+}
+
 private data class NavDestination(
     val tab: AppTab,
     val labelRes: Int,
@@ -92,7 +102,8 @@ private val destinations = listOf(
     NavDestination(AppTab.DASHBOARD, R.string.tab_dashboard, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "nav_dashboard"),
     NavDestination(AppTab.CATALOG, R.string.tab_catalog, Icons.Rounded.TableChart, Icons.Outlined.TableChart, "nav_catalog"),
     NavDestination(AppTab.PLANNER, R.string.tab_planner, Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_planner"),
-    NavDestination(AppTab.REGISTER, R.string.tab_register, Icons.Rounded.AddCircle, Icons.Outlined.AddCircleOutline, "nav_register"),
+    NavDestination(AppTab.MODELS, R.string.tab_models, Icons.Rounded.ShowChart, Icons.Outlined.ShowChart, "nav_models"),
+    NavDestination(AppTab.REFERENCES, R.string.tab_references, Icons.Rounded.MenuBook, Icons.Outlined.MenuBook, "nav_references"),
 )
 
 @Composable
@@ -102,6 +113,7 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingImportTarget by remember { mutableStateOf(CsvImportTarget.OBSERVATIONS) }
+    var pendingExcelTarget by remember { mutableStateOf(ExcelExportTarget.VISIBILITY) }
 
     LaunchedEffect(Unit) {
         vm.snackbar.collect { msg ->
@@ -109,7 +121,7 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
         }
     }
 
-    // Back handler returns secondary tabs to Dashboard
+    // Back handler returns secondary tabs (including Register) to Dashboard
     BackHandler(enabled = state.activeTab != AppTab.DASHBOARD) {
         vm.selectTab(AppTab.DASHBOARD)
     }
@@ -153,7 +165,13 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val xlsxBytes = withContext(Dispatchers.Default) { vm.buildVisibilityExcelBytes() }
+                val xlsxBytes = withContext(Dispatchers.Default) {
+                    when (pendingExcelTarget) {
+                        ExcelExportTarget.VISIBILITY -> vm.buildVisibilityExcelBytes()
+                        ExcelExportTarget.ALCDEF -> vm.buildAlcdefExcelBytes()
+                        ExcelExportTarget.REFERENCES -> vm.buildReferencesExcelBytes()
+                    }
+                }
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(xlsxBytes) }
                 }
@@ -165,6 +183,11 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
     val triggerImport: (CsvImportTarget) -> Unit = { target ->
         pendingImportTarget = target
         openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+    }
+
+    val triggerExcelExport: (ExcelExportTarget, String) -> Unit = { target, filename ->
+        pendingExcelTarget = target
+        createExcelLauncher.launch(filename)
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -257,7 +280,23 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
                             onSearchSbdb = { vm.searchSbdb() },
                             onFetchHorizons = vm::fetchHorizonsForSbdb,
                             onSaveSbdbToCatalog = vm::saveSbdbToCatalog,
-                            onExportExcel = { createExcelLauncher.launch("visibilidade_astroplan.xlsx") },
+                            onExportExcel = { triggerExcelExport(ExcelExportTarget.VISIBILITY, "visibilidade_astroplan.xlsx") },
+                        )
+                        AppTab.MODELS -> ModelsAndCurvesScreen(
+                            state = state.research,
+                            objects = state.objects,
+                            onQueryChange = vm::updateResearchQuery,
+                            onSearchDamit = vm::searchDamit,
+                            onSearchAlcdef = vm::searchAlcdef,
+                            onExportAlcdefExcel = { triggerExcelExport(ExcelExportTarget.ALCDEF, "curvas_alcdef.xlsx") },
+                        )
+                        AppTab.REFERENCES -> ReferencesScreen(
+                            state = state.research,
+                            objects = state.objects,
+                            onQueryChange = vm::updateResearchQuery,
+                            onStrictToggle = vm::updateStrictRefTitleMatch,
+                            onSearchReferences = vm::searchReferences,
+                            onExportExcel = { triggerExcelExport(ExcelExportTarget.REFERENCES, "referencias_artigos.xlsx") },
                         )
                         AppTab.REGISTER -> RegisterScreen(
                             objects = state.objects,

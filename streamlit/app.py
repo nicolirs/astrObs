@@ -10,6 +10,8 @@ from __future__ import annotations
 import datetime as dt
 import io
 import os
+import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote
@@ -24,6 +26,7 @@ import streamlit as st
 from astroplan import FixedTarget, Observer
 from astropy.coordinates import AltAz, EarthLocation, SkyCoord, get_sun
 from astropy.time import Time
+from bs4 import BeautifulSoup
 
 # ==============================================================================
 # CONFIGURAÇÕES GERAIS
@@ -605,20 +608,259 @@ def plot_elevation_airmass(curve: Dict[str, np.ndarray], target_name: str, site_
     return fig
 
 
+def _parse_target_id(raw_query: str) -> Tuple[Optional[str], Optional[str]]:
+    cleaned = re.sub(r"[()]", " ", raw_query).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    m = re.match(r"^(\d+)\s*(.*)$", cleaned)
+    if m:
+        num = m.group(1)
+        name = m.group(2).strip() or None
+        return num, name
+    return None, (cleaned or None)
+
+
+def build_generic_excel_bytes(df: pd.DataFrame, sheet_name: str = "Dados") -> bytes:
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        df.to_excel(writer, sheet_name=sheet_name[:31], index=False)
+        ws = writer.sheets[sheet_name[:31]]
+        for idx, col in enumerate(df.columns, start=1):
+            col_letter = ws.cell(row=1, column=idx).column_letter
+            max_len = max([len(str(col))] + [len(str(v)) for v in df[col].head(200).tolist()])
+            ws.column_dimensions[col_letter].width = min(max_len + 4, 48)
+    return buf.getvalue()
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def search_damit_models(raw_query: str) -> Dict[str, object]:
+    num, name = _parse_target_id(raw_query)
+    term = num or name or raw_query.strip()
+    search_url = f"https://damit.cuni.cz/projects/damit/asteroids/search?search={quote(term)}"
+    headers = {"User-Agent": "AstroPlan/1.0"}
+    try:
+        resp = requests.get(search_url, headers=headers, timeout=20, allow_redirects=True)
+        if resp.status_code != 200:
+            return {
+                "found": False,
+                "matched": raw_query,
+                "models": [],
+                "url": "https://damit.cuni.cz/projects/damit/",
+                "note": f"DAMIT respondeu HTTP {resp.status_code}. Abra o portal diretamente.",
+            }
+        soup = BeautifulSoup(resp.text, "html.parser")
+        view_links = [
+            a for a in soup.find_all("a", href=True)
+            if re.search(r"/projects/damit/asteroids/view/\d+", a["href"])
+        ]
+        target_url = resp.url
+        matched_label = raw_query
+        if view_links:
+            chosen = view_links[0]
+            for a in view_links:
+                txt = a.get_text(" ", strip=True).lower()
+                if (num and num in txt) or (name and name.lower() in txt):
+                    chosen = a
+                    break
+            matched_label = chosen.get_text(" ", strip=True) or raw_query
+            href = chosen["href"]
+            target_url = href if href.startswith("http") else f"https://damit.cuni.cz{href}"
+            detail_resp = requests.get(target_url, headers=headers, timeout=20)
+            if detail_resp.status_code == 200:
+                soup = BeautifulSoup(detail_resp.text, "html.parser")
+
+        models = []
+        seen_ids = set()
+        for tr in soup.find_all("tr"):
+            link = tr.find("a", href=re.compile(r"/projects/damit/asteroid_models/view/(\d+)"))
+            if not link:
+                continue
+            mid = re.search(r"asteroid_models/view/(\d+)", link["href"]).group(1)
+            if mid in seen_ids:
+                continue
+            seen_ids.add(mid)
+            cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
+            nums = []
+            for c in cells:
+                m_num = re.search(r"[+-]?\d+(?:\.\d+)?", c)
+                if m_num:
+                    nums.append(m_num.group(0))
+            models.append(
+                {
+                    "ID Modelo": mid,
+                    "Objeto": matched_label,
+                    "λ (°)": nums[0] if len(nums) > 0 else "—",
+                    "β (°)": nums[1] if len(nums) > 1 else "—",
+                    "Período (h)": nums[2] if len(nums) > 2 else "—",
+                    "Link": f"https://damit.cuni.cz/projects/damit/asteroid_models/view/{mid}",
+                }
+            )
+
+        return {
+            "found": len(models) > 0,
+            "matched": matched_label,
+            "models": models,
+            "url": target_url,
+            "note": "Dados obtidos de damit.cuni.cz." if models else "Nenhum modelo encontrado automaticamente. Verifique direto no portal.",
+        }
+    except Exception as exc:
+        return {
+            "found": False,
+            "matched": raw_query,
+            "models": [],
+            "url": search_url,
+            "note": f"Erro ao consultar DAMIT: {exc}",
+        }
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def search_alcdef_lightcurves(raw_query: str) -> Dict[str, object]:
+    num, name = _parse_target_id(raw_query)
+    key = num or name or raw_query.strip()
+    url = f"https://alcdef.org/php/alcdef_GenerateALCDEFPage.php?AstInfo={quote(key)}"
+    headers = {"User-Agent": "AstroPlan/1.0"}
+    try:
+        resp = requests.get(url, headers=headers, timeout=20)
+        if resp.status_code != 200:
+            return {
+                "df": pd.DataFrame(),
+                "url": url,
+                "note": f"ALCDEF respondeu HTTP {resp.status_code}. Abra o link diretamente.",
+            }
+        soup = BeautifulSoup(resp.text, "html.parser")
+        date_pat = re.compile(r"\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}:\d{2})?")
+        rows = []
+        for tr in soup.find_all("tr"):
+            cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
+            if len(cells) < 6:
+                continue
+            date_idx = next((i for i, c in enumerate(cells) if date_pat.search(c)), None)
+            if date_idx is None:
+                continue
+            mid_date = date_pat.search(cells[date_idx]).group(0)
+            rows.append(
+                {
+                    "Mid-Date": mid_date,
+                    "Ano": mid_date[:4],
+                    "Filter": cells[date_idx + 1] if date_idx + 1 < len(cells) and cells[date_idx + 1] else "—",
+                    "Band": cells[date_idx + 2] if date_idx + 2 < len(cells) and cells[date_idx + 2] else "—",
+                    "Phase": cells[date_idx + 3] if date_idx + 3 < len(cells) and cells[date_idx + 3] else "—",
+                    "PABL": cells[date_idx + 4] if date_idx + 4 < len(cells) and cells[date_idx + 4] else "—",
+                    "PABB": cells[date_idx + 5] if date_idx + 5 < len(cells) and cells[date_idx + 5] else "—",
+                    "Contact": cells[date_idx + 6] if date_idx + 6 < len(cells) and cells[date_idx + 6] else "Não informado",
+                }
+            )
+        return {
+            "df": pd.DataFrame(rows),
+            "url": url,
+            "note": "Dados extraídos diretamente de alcdef.org." if rows else "Nenhum arquivo listado automaticamente para esta busca. Confira no link.",
+        }
+    except Exception as exc:
+        return {"df": pd.DataFrame(), "url": url, "note": f"Erro ao consultar ALCDEF: {exc}"}
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def search_references_by_title(raw_query: str, strict_name: bool = True) -> Tuple[pd.DataFrame, Optional[str]]:
+    num, name = _parse_target_id(raw_query)
+    refs = []
+    err_msg = None
+
+    # 1. OpenAlex (title.search)
+    try:
+        if name and num and not strict_name:
+            title_expr = f'"{name}" OR "({num})" OR "{num} {name}"'
+        elif name:
+            title_expr = f'"{name}"'
+        else:
+            title_expr = f'"{raw_query.strip()}"'
+        oa_url = f"https://api.openalex.org/works?filter=title.search:{quote(title_expr)}&sort=cited_by_count:desc&per_page=30"
+        resp = requests.get(oa_url, headers={"User-Agent": "AstroPlan/1.0"}, timeout=20)
+        if resp.status_code == 200:
+            for w in resp.json().get("results", []):
+                title = (w.get("title") or "").strip()
+                if not title:
+                    continue
+                authors = [
+                    a.get("author", {}).get("display_name", "")
+                    for a in (w.get("authorships") or [])[:4]
+                    if a.get("author", {}).get("display_name")
+                ]
+                if len(w.get("authorships") or []) > 4:
+                    authors.append("et al.")
+                loc = w.get("primary_location") or {}
+                venue = (loc.get("source") or {}).get("display_name") or "Periódico / Preprint"
+                refs.append(
+                    {
+                        "Título": title,
+                        "Autores": ", ".join(authors) or "Não informado",
+                        "Ano": w.get("publication_year"),
+                        "Periódico": venue,
+                        "Citações": w.get("cited_by_count"),
+                        "Fonte": "OpenAlex",
+                        "DOI / Link": w.get("doi") or loc.get("landing_page_url") or "",
+                    }
+                )
+        else:
+            err_msg = f"OpenAlex HTTP {resp.status_code}"
+    except Exception as exc:
+        err_msg = f"OpenAlex: {exc}"
+
+    # 2. arXiv (title search ti:)
+    try:
+        term = name or raw_query.strip()
+        ax_url = f"https://export.arxiv.org/api/query?search_query=ti:{quote(chr(34) + term + chr(34))}&max_results=15&sortBy=submittedDate&sortOrder=descending"
+        resp = requests.get(ax_url, headers={"User-Agent": "AstroPlan/1.0"}, timeout=20)
+        if resp.status_code == 200:
+            root = ET.fromstring(resp.text)
+            ns = {"a": "http://www.w3.org/2005/Atom"}
+            existing = {r["Título"].lower() for r in refs}
+            for entry in root.findall("a:entry", ns):
+                t_el = entry.find("a:title", ns)
+                title = re.sub(r"\s+", " ", t_el.text.strip()) if t_el is not None and t_el.text else ""
+                if not title or title.lower() in existing:
+                    continue
+                pub_el = entry.find("a:published", ns)
+                year = int(pub_el.text[:4]) if pub_el is not None and pub_el.text else None
+                id_el = entry.find("a:id", ns)
+                link = id_el.text.strip() if id_el is not None and id_el.text else ""
+                names = [n.text.strip() for n in entry.findall("a:author/a:name", ns) if n.text]
+                a_str = ", ".join(names[:4]) + (", et al." if len(names) > 4 else "")
+                refs.append(
+                    {
+                        "Título": title,
+                        "Autores": a_str or "Não informado",
+                        "Ano": year,
+                        "Periódico": "arXiv",
+                        "Citações": None,
+                        "Fonte": "arXiv",
+                        "DOI / Link": link,
+                    }
+                )
+    except Exception:
+        pass
+
+    df_refs = pd.DataFrame(refs)
+    if not df_refs.empty:
+        df_refs = df_refs.sort_values(by=["Citações", "Ano"], ascending=[False, False], na_position="last").reset_index(drop=True)
+    return df_refs, (err_msg if df_refs.empty else None)
+
+
 # ==============================================================================
-# INTERFACE PRINCIPAL (4 ABAS)
+# INTERFACE PRINCIPAL (7 ABAS)
 # ==============================================================================
 objetos_df, observatorios_df, observacoes_df, fonte_dados = load_data()
 
 st.title("🔭 AstroPlan — Observações Astronômicas & Visibilidade")
 st.caption(f"Fonte ativa: **{fonte_dados}** • Colunas auxiliares U/V/W ignoradas automaticamente na leitura.")
 
-tab1, tab2, tab3, tab4 = st.tabs(
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
     [
         "📊 Painel & Resumo",
         "📚 Catálogo & Histórico",
         "🌌 Planejador de Visibilidade",
         "➕ Novos Cadastros",
+        "🧊 DAMIT (Forma 3D)",
+        "📈 ALCDEF (Curvas de Luz)",
+        "📄 Referências & Artigos",
     ]
 )
 
@@ -1146,3 +1388,91 @@ with tab4:
                     save_to_excel(objetos_df, pd.concat([observatorios_df, nova_linha], ignore_index=True), observacoes_df)
                     st.success(f"Observatório '{s_nome}' salvo!")
                     st.rerun()
+
+# ------------------------------------------------------------------------------
+# ABA 5: DAMIT — MODELOS DE FORMA 3D
+# ------------------------------------------------------------------------------
+with tab5:
+    st.subheader("🧊 Pesquisa de Modelos de Forma no DAMIT (damit.cuni.cz)")
+    st.caption("Verifica se existem modelos 3D de forma e parâmetros de polo/período publicados para o asteroide ou cometa.")
+    dc1, dc2 = st.columns([3, 1])
+    damit_q = dc1.text_input("Nome ou número do objeto:", value="3548 Eurybates", key="damit_q_input")
+    if dc2.button("Pesquisar DAMIT", type="primary", use_container_width=True):
+        with st.spinner("Consultando damit.cuni.cz..."):
+            st.session_state["damit_res"] = search_damit_models(damit_q)
+
+    if "damit_res" in st.session_state:
+        dres = st.session_state["damit_res"]
+        if dres["found"]:
+            st.success(f"✅ **{dres['matched']}** — **{len(dres['models'])} modelo(s)** encontrado(s) no DAMIT.")
+            st.dataframe(pd.DataFrame(dres["models"]), use_container_width=True, hide_index=True)
+        else:
+            st.warning(f"ℹ️ {dres['note']}")
+        st.link_button("Abrir no DAMIT (damit.cuni.cz)", dres["url"])
+
+# ------------------------------------------------------------------------------
+# ABA 6: ALCDEF — CURVAS DE LUZ
+# ------------------------------------------------------------------------------
+with tab6:
+    st.subheader("📈 Pesquisa de Curvas de Luz no ALCDEF (alcdef.org)")
+    st.caption("Lista os arquivos disponíveis, quantidade, anos, filtros, ângulo de fase, PABL, PABB e contato.")
+    ac1, ac2 = st.columns([3, 1])
+    alc_q = ac1.text_input("Nome ou número do objeto:", value="3548 Eurybates", key="alcdef_q_input")
+    if ac2.button("Pesquisar ALCDEF", type="primary", use_container_width=True):
+        with st.spinner("Consultando alcdef.org..."):
+            st.session_state["alcdef_res"] = search_alcdef_lightcurves(alc_q)
+
+    if "alcdef_res" in st.session_state:
+        ares = st.session_state["alcdef_res"]
+        adf = ares["df"]
+        if not adf.empty:
+            ak1, ak2, ak3 = st.columns(3)
+            ak1.metric("Arquivos encontrados", len(adf))
+            ak2.metric("Anos disponíveis", ", ".join(sorted(adf["Ano"].dropna().unique())))
+            ak3.metric("Filtros / Bandas", ", ".join(sorted(adf["Filter"].dropna().unique())))
+            st.dataframe(
+                adf[["Mid-Date", "Filter", "Band", "Phase", "PABL", "PABB", "Contact"]],
+                use_container_width=True,
+                hide_index=True,
+            )
+            st.download_button(
+                "📥 Baixar Tabela ALCDEF em Excel (.xlsx)",
+                data=build_generic_excel_bytes(adf, sheet_name="ALCDEF"),
+                file_name=f"alcdef_{re.sub(r'[^a-zA-Z0-9]+', '_', alc_q)}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        else:
+            st.warning(ares["note"])
+        st.link_button("Abrir no ALCDEF (alcdef.org)", ares["url"])
+
+# ------------------------------------------------------------------------------
+# ABA 7: REFERÊNCIAS & ARTIGOS
+# ------------------------------------------------------------------------------
+with tab7:
+    st.subheader("📄 Referências Científicas (Nome ou Número no Título)")
+    st.caption("Consulta OpenAlex e arXiv filtrando publicações que citam diretamente o objeto no título — útil como base bibliográfica para artigos.")
+    rc1, rc2 = st.columns([3, 1])
+    ref_q = rc1.text_input("Nome ou número do asteroide/cometa:", value="3548 Eurybates", key="ref_q_input")
+    strict_title = st.checkbox("Exigir nome do objeto no título (mais preciso)", value=True)
+    if rc2.button("Buscar Artigos", type="primary", use_container_width=True):
+        with st.spinner("Buscando artigos em OpenAlex e arXiv..."):
+            rdf, rerr = search_references_by_title(ref_q, strict_name=strict_title)
+            st.session_state["refs_df"] = rdf
+            st.session_state["refs_err"] = rerr
+
+    if st.session_state.get("refs_err"):
+        st.error(st.session_state["refs_err"])
+    if "refs_df" in st.session_state:
+        rdf = st.session_state["refs_df"]
+        if not rdf.empty:
+            st.success(f"**{len(rdf)}** referências encontradas para **{ref_q}**.")
+            st.dataframe(rdf, use_container_width=True, hide_index=True)
+            st.download_button(
+                "📥 Baixar Referências em Excel (.xlsx)",
+                data=build_generic_excel_bytes(rdf, sheet_name="Referencias"),
+                file_name=f"referencias_{re.sub(r'[^a-zA-Z0-9]+', '_', ref_q)}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        elif not st.session_state.get("refs_err"):
+            st.info("Nenhum artigo encontrado com esse título. Tente desmarcar o filtro estrito acima.")
+

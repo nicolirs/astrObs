@@ -8,14 +8,18 @@ import com.example.astronomy.CoordParseResult
 import com.example.astronomy.DateYmd
 import com.example.astronomy.ObjectVisibilityResult
 import com.example.astronomy.ObservatoryVisibilityResult
+import com.example.data.AlcdefSearchResult
 import com.example.data.AstroDatabase
 import com.example.data.AstroObject
 import com.example.data.AstroRepository
+import com.example.data.AstroResearchClient
 import com.example.data.CsvHelper
+import com.example.data.DamitSearchResult
 import com.example.data.ExcelExporter
 import com.example.data.HorizonsEphemerisPoint
 import com.example.data.JplAstroClient
 import com.example.data.JplResult
+import com.example.data.LiteratureReference
 import com.example.data.Observation
 import com.example.data.Observatory
 import com.example.data.SbdbBodyInfo
@@ -37,8 +41,25 @@ enum class AppTab(val index: Int) {
     DASHBOARD(0),
     CATALOG(1),
     PLANNER(2),
-    REGISTER(3),
+    MODELS(3),
+    REFERENCES(4),
+    REGISTER(5),
 }
+
+data class ResearchState(
+    val targetQuery: String = "3548 Eurybates",
+    val isLoadingDamit: Boolean = false,
+    val damitResult: DamitSearchResult? = null,
+    val damitError: String? = null,
+    val isLoadingAlcdef: Boolean = false,
+    val alcdefResult: AlcdefSearchResult? = null,
+    val alcdefError: String? = null,
+    val isLoadingRefs: Boolean = false,
+    val strictRefTitleMatch: Boolean = true,
+    val hasSearchedRefs: Boolean = false,
+    val references: List<LiteratureReference> = emptyList(),
+    val refsError: String? = null,
+)
 
 enum class PlannerMode {
     BY_OBJECT,
@@ -92,6 +113,7 @@ data class MainUiState(
     val observations: List<Observation> = emptyList(),
     val stats: DashboardStats = DashboardStats(),
     val planner: PlannerState = PlannerState(),
+    val research: ResearchState = ResearchState(),
 )
 
 class AstroViewModel(application: Application) : AndroidViewModel(application) {
@@ -100,6 +122,7 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _activeTab = MutableStateFlow(AppTab.DASHBOARD)
     private val _planner = MutableStateFlow(PlannerState())
+    private val _research = MutableStateFlow(ResearchState())
     private val _snackbar = MutableSharedFlow<String>()
     val snackbar = _snackbar.asSharedFlow()
 
@@ -112,7 +135,7 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
     val observations: StateFlow<List<Observation>> = repository.observations
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val uiState: StateFlow<MainUiState> = combine(
+    private val _baseData = combine(
         _activeTab,
         objects,
         observatories,
@@ -131,6 +154,10 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
             stats = computeStats(objs, sites, logs),
             planner = syncedPlanner,
         )
+    }
+
+    val uiState: StateFlow<MainUiState> = combine(_baseData, _research) { base, research ->
+        base.copy(research = research)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MainUiState())
 
     init {
@@ -429,6 +456,65 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         return ExcelExporter.buildVisibilityWorkbook(rows)
+    }
+
+    // ---- DAMIT / ALCDEF / Referências ----
+    fun updateResearchQuery(q: String) {
+        _research.update { it.copy(targetQuery = q, damitError = null, alcdefError = null, refsError = null) }
+    }
+
+    fun updateStrictRefTitleMatch(strict: Boolean) {
+        _research.update { it.copy(strictRefTitleMatch = strict) }
+    }
+
+    fun searchDamit() {
+        val q = _research.value.targetQuery.trim()
+        _research.update { it.copy(isLoadingDamit = true, damitError = null, damitResult = null) }
+        viewModelScope.launch {
+            when (val res = AstroResearchClient.searchDamit(q)) {
+                is JplResult.Success -> _research.update { it.copy(isLoadingDamit = false, damitResult = res.data) }
+                is JplResult.Error -> _research.update { it.copy(isLoadingDamit = false, damitError = res.message) }
+            }
+        }
+    }
+
+    fun searchAlcdef() {
+        val q = _research.value.targetQuery.trim()
+        _research.update { it.copy(isLoadingAlcdef = true, alcdefError = null, alcdefResult = null) }
+        viewModelScope.launch {
+            when (val res = AstroResearchClient.searchAlcdef(q)) {
+                is JplResult.Success -> _research.update { it.copy(isLoadingAlcdef = false, alcdefResult = res.data) }
+                is JplResult.Error -> _research.update { it.copy(isLoadingAlcdef = false, alcdefError = res.message) }
+            }
+        }
+    }
+
+    fun searchReferences() {
+        val q = _research.value.targetQuery.trim()
+        val strict = _research.value.strictRefTitleMatch
+        _research.update { it.copy(isLoadingRefs = true, refsError = null, hasSearchedRefs = true, references = emptyList()) }
+        viewModelScope.launch {
+            when (val res = AstroResearchClient.searchReferencesInTitle(q, strict)) {
+                is JplResult.Success -> _research.update { it.copy(isLoadingRefs = false, references = res.data) }
+                is JplResult.Error -> _research.update { it.copy(isLoadingRefs = false, refsError = res.message) }
+            }
+        }
+    }
+
+    fun buildAlcdefExcelBytes(): ByteArray {
+        val res = _research.value.alcdefResult ?: return ByteArray(0)
+        val headers = listOf("Mid-Date", "Ano", "Filter", "Band", "Phase", "PABL", "PABB", "Contact")
+        val rows = res.rows.map { listOf(it.midDate, it.year, it.filter, it.band, it.phase, it.pabl, it.pabb, it.contact) }
+        return ExcelExporter.buildGenericWorkbook("ALCDEF", headers, rows)
+    }
+
+    fun buildReferencesExcelBytes(): ByteArray {
+        val refs = _research.value.references
+        val headers = listOf("Título", "Autores", "Ano", "Periódico", "Citações", "Fonte", "DOI / Link")
+        val rows = refs.map {
+            listOf(it.title, it.authors, it.year?.toString().orEmpty(), it.venue, it.citedByCount?.toString().orEmpty(), it.source, it.doiOrUrl)
+        }
+        return ExcelExporter.buildGenericWorkbook("Referencias", headers, rows)
     }
 
     fun addObject(

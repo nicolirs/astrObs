@@ -170,4 +170,39 @@ object ExcelExporter {
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
         .replace("'", "&apos;")
+
+    fun buildGenericWorkbook(
+        sheetName: String,
+        headers: List<String>,
+        rows: List<List<String>>,
+    ): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            addEntry(zip, "[Content_Types].xml", contentTypesXml())
+            addEntry(zip, "_rels/.rels", rootRelsXml())
+            addEntry(zip, "xl/workbook.xml", workbookXml(sheetName))
+            addEntry(zip, "xl/_rels/workbook.xml.rels", workbookRelsXml())
+            addEntry(zip, "xl/styles.xml", stylesXml())
+            val sb = StringBuilder()
+            sb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+            sb.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">""")
+            sb.append("<sheetData>")
+            sb.append("""<row r="1">""")
+            headers.forEachIndexed { colIdx, text ->
+                sb.append("""<c r="${colLetter(colIdx)}1" t="inlineStr" s="1"><is><t>${escapeXml(text)}</t></is></c>""")
+            }
+            sb.append("</row>")
+            rows.forEachIndexed { idx, row ->
+                val r = idx + 2
+                sb.append("""<row r="$r">""")
+                row.forEachIndexed { colIdx, cell ->
+                    appendStrCell(sb, colLetter(colIdx), r, cell)
+                }
+                sb.append("</row>")
+            }
+            sb.append("</sheetData></worksheet>")
+            addEntry(zip, "xl/worksheets/sheet1.xml", sb.toString())
+        }
+        return out.toByteArray()
+    }
 }
