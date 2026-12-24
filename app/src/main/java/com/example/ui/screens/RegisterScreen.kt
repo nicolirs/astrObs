@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import com.example.astronomy.DateYmd
 import com.example.data.AstroObject
 import com.example.data.Observatory
+import com.example.ui.components.AppAttributionFooter
+import com.example.ui.components.TabAttributions
 import com.example.ui.theme.CyanPrimary
 
 @Composable
@@ -312,7 +314,9 @@ fun RegisterScreen(
             }
         }
 
-        item { Spacer(Modifier.height(14.dp)) }
+        item {
+            AppAttributionFooter(attributionText = TabAttributions.REGISTER)
+        }
     }
 }
 

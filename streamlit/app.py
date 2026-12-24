@@ -7,8 +7,10 @@ com estrutura preparada para migração direta ao Google Sheets via `st-gsheets-
 
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import io
+import json
 import os
 import re
 import xml.etree.ElementTree as ET
@@ -26,17 +28,25 @@ import streamlit as st
 from astroplan import FixedTarget, Observer
 from astropy.coordinates import AltAz, EarthLocation, SkyCoord, get_sun
 from astropy.time import Time
-from bs4 import BeautifulSoup
 
 # ==============================================================================
-# CONFIGURAÇÕES GERAIS
+# CONFIGURAÇÕES GERAIS E AUTORIA
 # ==============================================================================
 st.set_page_config(
-    page_title="AstroPlan — Observações Astronômicas",
+    page_title="AstroPlan — ORION • Nicoli Rocha",
     page_icon="🔭",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
+
+AUTHOR_NAME = "Nicoli Rocha"
+AUTHOR_EMAIL = "nicoli.rocha@unesp.br"
+ADMIN_EMAIL = "nicoli.rocha@unesp.br"
+
+ASSETS_DIR = Path(__file__).parent / "assets"
+LOGO_ORION_PATH = ASSETS_DIR / "logo_orion.png"
+LOGO_NR_PATH = ASSETS_DIR / "logo_nr.png"
+GROUP_ARTICLES_PATH = Path("group_articles.json")
 
 EXCEL_PATH = Path("Observacoes_Astro.xlsx")
 # Altere para True após configurar [connections.gsheets] em .streamlit/secrets.toml
@@ -631,131 +641,192 @@ def build_generic_excel_bytes(df: pd.DataFrame, sheet_name: str = "Dados") -> by
     return buf.getvalue()
 
 
-@st.cache_data(ttl=600, show_spinner=False)
-def search_damit_models(raw_query: str) -> Dict[str, object]:
-    num, name = _parse_target_id(raw_query)
-    term = num or name or raw_query.strip()
-    search_url = f"https://damit.cuni.cz/projects/damit/asteroids/search?search={quote(term)}"
-    headers = {"User-Agent": "AstroPlan/1.0"}
+def _image_to_base64(path: Path) -> str:
+    if not path.exists():
+        return ""
+    return base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def render_branding_header() -> None:
+    """Exibe cabeçalho escuro com ambos os logos remasterizados e autoria de Nicoli Rocha."""
+    orion_b64 = _image_to_base64(LOGO_ORION_PATH)
+    nr_b64 = _image_to_base64(LOGO_NR_PATH)
+    orion_img = (
+        f'<img src="data:image/png;base64,{orion_b64}" alt="Logo ORION" '
+        'style="width:68px;height:68px;border-radius:50%;border:1px solid rgba(56,189,248,0.45);object-fit:contain;" />'
+        if orion_b64 else ""
+    )
+    nr_img = (
+        f'<div style="width:68px;height:68px;border-radius:14px;background:#0A0F1E;'
+        'border:1px solid rgba(148,163,184,0.35);display:flex;align-items:center;justify-content:center;padding:4px;">'
+        f'<img src="data:image/png;base64,{nr_b64}" alt="Monograma NR" '
+        'style="width:58px;height:58px;object-fit:contain;" /></div>'
+        if nr_b64 else ""
+    )
+    st.markdown(
+        f"""
+        <div style="background:linear-gradient(90deg,#0A0F1E 0%,#111B33 50%,#0A0F1E 100%);
+                    border:1px solid rgba(56,189,248,0.28);border-radius:18px;
+                    padding:14px 20px;margin-bottom:14px;
+                    display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:14px;">
+                {orion_img}
+                <div>
+                    <div style="color:#F8FAFC;font-size:1.35rem;font-weight:700;letter-spacing:-0.01em;">
+                        AstroPlan — Observações Astronômicas &amp; Visibilidade
+                    </div>
+                    <div style="color:#38BDF8;font-size:0.9rem;font-weight:500;">
+                        Autoria: {AUTHOR_NAME} &nbsp;•&nbsp;
+                        <a href="mailto:{AUTHOR_EMAIL}" style="color:#7DD3FC;text-decoration:none;">{AUTHOR_EMAIL}</a>
+                    </div>
+                </div>
+            </div>
+            {nr_img}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+TAB_ATTRIBUTIONS = {
+    "dashboard": (
+        "Observation logs and target catalog curated by Nicoli Rocha (Observacoes_Astro.xlsx).<br/>"
+        "Visual summaries and session aggregations generated locally from the group's database.<br/>"
+        "Platform developed for observational campaigns of minor bodies (OPD, Goytacazes, OASI)."
+    ),
+    "catalog": (
+        "Object catalog, observatory coordinates, and session logs sourced from Observacoes_Astro.xlsx.<br/>"
+        "Optional orbital reference metadata cross-checked via the MPC (Minor Planet Center) and JPL SBDB.<br/>"
+        "Auxiliary summary columns (U–W / Unnamed) are filtered out automatically on import."
+    ),
+    "planner": (
+        "Orbital elements and ephemerides provided by the NASA/JPL Small-Body Database (SBDB) and Horizons System.<br/>"
+        "Sidereal time and horizontal coordinate transformations computed with Astropy &amp; Astroplan, "
+        "based on algorithms presented in &ldquo;Astronomical Algorithms&rdquo; by Jean Meeus.<br/>"
+        "Atmospheric airmass estimated relative to zenith optical depth."
+    ),
+    "register": (
+        "Database records structured for Observacoes_Astro.xlsx and Google Sheets (st-gsheets-connection).<br/>"
+        "Coordinate validation follows equatorial sexagesimal notation (RA/Dec, ICRS/J2000) as described by Jean Meeus.<br/>"
+        "Auxiliary summary columns (U–W / Unnamed) are safely ignored during import."
+    ),
+    "links": (
+        "3D asteroid shape models and spin states provided by DAMIT (Database of Asteroid Models from Inversion Techniques, Charles University).<br/>"
+        "Lightcurve photometry records archived by ALCDEF (Asteroid Lightcurve Data Exchange Format).<br/>"
+        "Orbital elements provided by the MPC (Minor Planet Center). "
+        "UCAC4 and Gaia star catalogs available via VizieR as provided by the Strasbourg astronomical Data Center."
+    ),
+    "group_articles": (
+        "Collaborative manuscript links (Overleaf &amp; Google Drive) managed exclusively by "
+        f"{ADMIN_EMAIL}.<br/>"
+        "Access control list stored in group_articles.json; enable Streamlit OIDC (st.login / st.user.email) "
+        "for server-verified Google authentication in public deployments."
+    ),
+    "references": (
+        "Published literature metadata retrieved from OpenAlex and arXiv APIs (title-matching query).<br/>"
+        "Always verify DOIs, authors, journal metadata, and dataset versions prior to citation."
+    ),
+}
+
+
+def render_footer(attribution_key: str) -> None:
+    """Rodapé obrigatório em todas as abas com atribuição acadêmica, ambos os logos e autoria."""
+    orion_b64 = _image_to_base64(LOGO_ORION_PATH)
+    nr_b64 = _image_to_base64(LOGO_NR_PATH)
+    orion_img = (
+        f'<img src="data:image/png;base64,{orion_b64}" alt="Logo ORION" '
+        'style="width:40px;height:40px;border-radius:50%;object-fit:contain;" />'
+        if orion_b64 else ""
+    )
+    nr_img = (
+        f'<div style="width:40px;height:40px;border-radius:10px;background:#0A0F1E;'
+        'display:flex;align-items:center;justify-content:center;padding:2px;">'
+        f'<img src="data:image/png;base64,{nr_b64}" alt="Monograma NR" '
+        'style="width:34px;height:34px;object-fit:contain;" /></div>'
+        if nr_b64 else ""
+    )
+    attr_html = TAB_ATTRIBUTIONS.get(attribution_key, "")
+    st.markdown(
+        f"""
+        <div style="margin-top:26px;background:#0A0F1E;border:1px solid rgba(148,163,184,0.28);
+                    border-radius:16px;padding:14px 18px;text-align:center;">
+            <div style="color:#CBD5E1;font-size:0.8rem;line-height:1.45;margin-bottom:10px;">
+                {attr_html}
+            </div>
+            <div style="border-top:1px solid rgba(148,163,184,0.2);padding-top:10px;
+                        display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;">
+                {orion_img}
+                <div style="color:#F8FAFC;font-size:0.85rem;">
+                    <strong>{AUTHOR_NAME}</strong> &nbsp;•&nbsp;
+                    <a href="mailto:{AUTHOR_EMAIL}" style="color:#38BDF8;text-decoration:none;">{AUTHOR_EMAIL}</a>
+                </div>
+                {nr_img}
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _default_group_articles() -> List[Dict[str, object]]:
+    """Lista inicial solicitada (sem e-mails fictícios de colaboradores)."""
+    return [
+        {
+            "id": "eurybates-ii",
+            "title": "Artigo 3548 Eurybates II",
+            "target_note": "Compartilhamento inicial: 8 pessoas",
+            "overleaf_url": "",
+            "drive_url": "",
+            "allowed_emails": [ADMIN_EMAIL],
+            "notes": "Adicione os e-mails dos 8 colaboradores e os links do Overleaf e Google Drive.",
+        },
+        {
+            "id": "didymos-dimorphos",
+            "title": "Artigo Didymos-Dimorphos",
+            "target_note": "Compartilhamento inicial: 4 pessoas",
+            "overleaf_url": "",
+            "drive_url": "",
+            "allowed_emails": [ADMIN_EMAIL],
+            "notes": "Adicione os e-mails dos 4 colaboradores e os links do Overleaf e Google Drive.",
+        },
+    ]
+
+
+def load_group_articles() -> List[Dict[str, object]]:
+    if GROUP_ARTICLES_PATH.exists():
+        try:
+            data = json.loads(GROUP_ARTICLES_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, list) and data:
+                return data
+        except Exception:
+            pass
+    defaults = _default_group_articles()
+    save_group_articles(defaults)
+    return defaults
+
+
+def save_group_articles(articles: List[Dict[str, object]]) -> None:
+    GROUP_ARTICLES_PATH.write_text(
+        json.dumps(articles, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+
+def get_authenticated_user_email() -> str:
+    """
+    Obtém o e-mail verificado via Streamlit OIDC (st.user.email) quando configurado
+    em .streamlit/secrets.toml [auth]. Caso contrário, permite identificação manual
+    apenas para uso/teste local (lembre-se de ativar Google OIDC em produção!).
+    """
     try:
-        resp = requests.get(search_url, headers=headers, timeout=20, allow_redirects=True)
-        if resp.status_code != 200:
-            return {
-                "found": False,
-                "matched": raw_query,
-                "models": [],
-                "url": "https://damit.cuni.cz/projects/damit/",
-                "note": f"DAMIT respondeu HTTP {resp.status_code}. Abra o portal diretamente.",
-            }
-        soup = BeautifulSoup(resp.text, "html.parser")
-        view_links = [
-            a for a in soup.find_all("a", href=True)
-            if re.search(r"/projects/damit/asteroids/view/\d+", a["href"])
-        ]
-        target_url = resp.url
-        matched_label = raw_query
-        if view_links:
-            chosen = view_links[0]
-            for a in view_links:
-                txt = a.get_text(" ", strip=True).lower()
-                if (num and num in txt) or (name and name.lower() in txt):
-                    chosen = a
-                    break
-            matched_label = chosen.get_text(" ", strip=True) or raw_query
-            href = chosen["href"]
-            target_url = href if href.startswith("http") else f"https://damit.cuni.cz{href}"
-            detail_resp = requests.get(target_url, headers=headers, timeout=20)
-            if detail_resp.status_code == 200:
-                soup = BeautifulSoup(detail_resp.text, "html.parser")
-
-        models = []
-        seen_ids = set()
-        for tr in soup.find_all("tr"):
-            link = tr.find("a", href=re.compile(r"/projects/damit/asteroid_models/view/(\d+)"))
-            if not link:
-                continue
-            mid = re.search(r"asteroid_models/view/(\d+)", link["href"]).group(1)
-            if mid in seen_ids:
-                continue
-            seen_ids.add(mid)
-            cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
-            nums = []
-            for c in cells:
-                m_num = re.search(r"[+-]?\d+(?:\.\d+)?", c)
-                if m_num:
-                    nums.append(m_num.group(0))
-            models.append(
-                {
-                    "ID Modelo": mid,
-                    "Objeto": matched_label,
-                    "λ (°)": nums[0] if len(nums) > 0 else "—",
-                    "β (°)": nums[1] if len(nums) > 1 else "—",
-                    "Período (h)": nums[2] if len(nums) > 2 else "—",
-                    "Link": f"https://damit.cuni.cz/projects/damit/asteroid_models/view/{mid}",
-                }
-            )
-
-        return {
-            "found": len(models) > 0,
-            "matched": matched_label,
-            "models": models,
-            "url": target_url,
-            "note": "Dados obtidos de damit.cuni.cz." if models else "Nenhum modelo encontrado automaticamente. Verifique direto no portal.",
-        }
-    except Exception as exc:
-        return {
-            "found": False,
-            "matched": raw_query,
-            "models": [],
-            "url": search_url,
-            "note": f"Erro ao consultar DAMIT: {exc}",
-        }
-
-
-@st.cache_data(ttl=600, show_spinner=False)
-def search_alcdef_lightcurves(raw_query: str) -> Dict[str, object]:
-    num, name = _parse_target_id(raw_query)
-    key = num or name or raw_query.strip()
-    url = f"https://alcdef.org/php/alcdef_GenerateALCDEFPage.php?AstInfo={quote(key)}"
-    headers = {"User-Agent": "AstroPlan/1.0"}
-    try:
-        resp = requests.get(url, headers=headers, timeout=20)
-        if resp.status_code != 200:
-            return {
-                "df": pd.DataFrame(),
-                "url": url,
-                "note": f"ALCDEF respondeu HTTP {resp.status_code}. Abra o link diretamente.",
-            }
-        soup = BeautifulSoup(resp.text, "html.parser")
-        date_pat = re.compile(r"\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}:\d{2})?")
-        rows = []
-        for tr in soup.find_all("tr"):
-            cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
-            if len(cells) < 6:
-                continue
-            date_idx = next((i for i, c in enumerate(cells) if date_pat.search(c)), None)
-            if date_idx is None:
-                continue
-            mid_date = date_pat.search(cells[date_idx]).group(0)
-            rows.append(
-                {
-                    "Mid-Date": mid_date,
-                    "Ano": mid_date[:4],
-                    "Filter": cells[date_idx + 1] if date_idx + 1 < len(cells) and cells[date_idx + 1] else "—",
-                    "Band": cells[date_idx + 2] if date_idx + 2 < len(cells) and cells[date_idx + 2] else "—",
-                    "Phase": cells[date_idx + 3] if date_idx + 3 < len(cells) and cells[date_idx + 3] else "—",
-                    "PABL": cells[date_idx + 4] if date_idx + 4 < len(cells) and cells[date_idx + 4] else "—",
-                    "PABB": cells[date_idx + 5] if date_idx + 5 < len(cells) and cells[date_idx + 5] else "—",
-                    "Contact": cells[date_idx + 6] if date_idx + 6 < len(cells) and cells[date_idx + 6] else "Não informado",
-                }
-            )
-        return {
-            "df": pd.DataFrame(rows),
-            "url": url,
-            "note": "Dados extraídos diretamente de alcdef.org." if rows else "Nenhum arquivo listado automaticamente para esta busca. Confira no link.",
-        }
-    except Exception as exc:
-        return {"df": pd.DataFrame(), "url": url, "note": f"Erro ao consultar ALCDEF: {exc}"}
+        user_obj = getattr(st, "user", None)
+        if user_obj is not None and getattr(user_obj, "is_logged_in", False):
+            em = getattr(user_obj, "email", "") or ""
+            if em:
+                return em.strip().lower()
+    except Exception:
+        pass
+    return st.session_state.get("local_user_email", "").strip().lower()
 
 
 @st.cache_data(ttl=600, show_spinner=False)
@@ -849,7 +920,7 @@ def search_references_by_title(raw_query: str, strict_name: bool = True) -> Tupl
 # ==============================================================================
 objetos_df, observatorios_df, observacoes_df, fonte_dados = load_data()
 
-st.title("🔭 AstroPlan — Observações Astronômicas & Visibilidade")
+render_branding_header()
 st.caption(f"Fonte ativa: **{fonte_dados}** • Colunas auxiliares U/V/W ignoradas automaticamente na leitura.")
 
 tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
@@ -858,9 +929,9 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
         "📚 Catálogo & Histórico",
         "🌌 Planejador de Visibilidade",
         "➕ Novos Cadastros",
-        "🧊 DAMIT (Forma 3D)",
-        "📈 ALCDEF (Curvas de Luz)",
-        "📄 Referências & Artigos",
+        "🔗 DAMIT & ALCDEF",
+        "🤝 Artigos do Grupo",
+        "📄 Referências",
     ]
 )
 
@@ -914,6 +985,8 @@ with tab1:
             fig_year = px.bar(year_counts, x="Ano", y="Observações", color_discrete_sequence=["#F59E0B"])
             st.plotly_chart(fig_year, use_container_width=True)
 
+    render_footer("dashboard")
+
 # ------------------------------------------------------------------------------
 # ABA 2: CATÁLOGO & HISTÓRICO DE OBSERVAÇÕES
 # ------------------------------------------------------------------------------
@@ -959,6 +1032,8 @@ with tab2:
 
         st.write(f"Exibindo **{len(df_f)}** de **{len(observacoes_df)}** observações.")
         st.dataframe(df_f, use_container_width=True, hide_index=True)
+
+    render_footer("catalog")
 
 # ------------------------------------------------------------------------------
 # ABA 3: PLANEJADOR DE VISIBILIDADE
@@ -1261,6 +1336,8 @@ with tab3:
                         )
                         st.pyplot(fig, clear_figure=True)
 
+    render_footer("planner")
+
 # ------------------------------------------------------------------------------
 # ABA 4: NOVOS CADASTROS
 # ------------------------------------------------------------------------------
@@ -1389,64 +1466,216 @@ with tab4:
                     st.success(f"Observatório '{s_nome}' salvo!")
                     st.rerun()
 
+    render_footer("register")
+
 # ------------------------------------------------------------------------------
-# ABA 5: DAMIT — MODELOS DE FORMA 3D
+# ABA 5: DAMIT & ALCDEF (LINKS DIRETOS)
 # ------------------------------------------------------------------------------
 with tab5:
-    st.subheader("🧊 Pesquisa de Modelos de Forma no DAMIT (damit.cuni.cz)")
-    st.caption("Verifica se existem modelos 3D de forma e parâmetros de polo/período publicados para o asteroide ou cometa.")
-    dc1, dc2 = st.columns([3, 1])
-    damit_q = dc1.text_input("Nome ou número do objeto:", value="3548 Eurybates", key="damit_q_input")
-    if dc2.button("Pesquisar DAMIT", type="primary", use_container_width=True):
-        with st.spinner("Consultando damit.cuni.cz..."):
-            st.session_state["damit_res"] = search_damit_models(damit_q)
+    st.subheader("🔗 Portais Oficiais: DAMIT, ALCDEF, MPC, JPL & VizieR")
+    st.caption(
+        "Como DAMIT e ALCDEF não oferecem API pública de consulta automática, reunimos abaixo "
+        "os links diretos para pesquisa rápida nos próprios sites oficiais."
+    )
 
-    if "damit_res" in st.session_state:
-        dres = st.session_state["damit_res"]
-        if dres["found"]:
-            st.success(f"✅ **{dres['matched']}** — **{len(dres['models'])} modelo(s)** encontrado(s) no DAMIT.")
-            st.dataframe(pd.DataFrame(dres["models"]), use_container_width=True, hide_index=True)
-        else:
-            st.warning(f"ℹ️ {dres['note']}")
-        st.link_button("Abrir no DAMIT (damit.cuni.cz)", dres["url"])
+    lc1, lc2 = st.columns(2)
+    with lc1:
+        with st.container(border=True):
+            st.markdown("### 🧊 DAMIT — Modelos de Forma 3D")
+            st.write(
+                "Database of Asteroid Models from Inversion Techniques (Charles University, Praga). "
+                "Consulte modelos 3D, orientação do polo (λ, β), período sideral e arquivos de malha."
+            )
+            b1, b2 = st.columns(2)
+            b1.link_button("Abrir Portal DAMIT", "https://damit.cuni.cz/projects/damit/", use_container_width=True)
+            b2.link_button("Lista de Asteroides", "https://damit.cuni.cz/projects/damit/asteroids", use_container_width=True)
+
+        with st.container(border=True):
+            st.markdown("### 🌍 MPC — Minor Planet Center")
+            st.write("Designações oficiais, elementos orbitais e circulares (MPEC) de asteroides e cometas.")
+            b3, b4 = st.columns(2)
+            b3.link_button("Abrir MPC", "https://www.minorplanetcenter.net/iau/mpc.html", use_container_width=True)
+            b4.link_button("Database Search", "https://www.minorplanetcenter.net/db_search", use_container_width=True)
+
+    with lc2:
+        with st.container(border=True):
+            st.markdown("### 📈 ALCDEF — Curvas de Luz")
+            st.write(
+                "Asteroid Lightcurve Data Exchange Format. Consulte arquivos fotométricos por número ou nome, "
+                "verifique anos observados, filtros/bandas, ângulo de fase, PABL, PABB e contato."
+            )
+            b5, b6 = st.columns(2)
+            b5.link_button("Abrir Portal ALCDEF", "https://alcdef.org/", use_container_width=True)
+            b6.link_button("Buscar Objeto no ALCDEF", "https://alcdef.org/php/alcdef_GenerateALCDEFPage.php", use_container_width=True)
+
+        with st.container(border=True):
+            st.markdown("### 🛰️ NASA/JPL & VizieR (CDS)")
+            st.write("Consultas diretas ao SBDB Lookup, JPL Horizons e catálogos estelares (UCAC4, Gaia DR3).")
+            b7, b8, b9 = st.columns(3)
+            b7.link_button("JPL SBDB", "https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/", use_container_width=True)
+            b8.link_button("Horizons", "https://ssd.jpl.nasa.gov/horizons/app.html#/", use_container_width=True)
+            b9.link_button("VizieR", "https://vizier.cds.unistra.fr/viz-bin/VizieR", use_container_width=True)
+
+    render_footer("links")
 
 # ------------------------------------------------------------------------------
-# ABA 6: ALCDEF — CURVAS DE LUZ
+# ABA 6: ARTIGOS DO GRUPO (ACESSO RESTRITO POR E-MAIL)
 # ------------------------------------------------------------------------------
 with tab6:
-    st.subheader("📈 Pesquisa de Curvas de Luz no ALCDEF (alcdef.org)")
-    st.caption("Lista os arquivos disponíveis, quantidade, anos, filtros, ângulo de fase, PABL, PABB e contato.")
-    ac1, ac2 = st.columns([3, 1])
-    alc_q = ac1.text_input("Nome ou número do objeto:", value="3548 Eurybates", key="alcdef_q_input")
-    if ac2.button("Pesquisar ALCDEF", type="primary", use_container_width=True):
-        with st.spinner("Consultando alcdef.org..."):
-            st.session_state["alcdef_res"] = search_alcdef_lightcurves(alc_q)
+    st.subheader("🤝 Artigos do Grupo — Links do Overleaf & Google Drive")
+    st.caption(
+        f"Apenas **{ADMIN_EMAIL}** pode adicionar ou remover e-mails autorizados, editar links "
+        "ou criar/remover projetos de artigo."
+    )
 
-    if "alcdef_res" in st.session_state:
-        ares = st.session_state["alcdef_res"]
-        adf = ares["df"]
-        if not adf.empty:
-            ak1, ak2, ak3 = st.columns(3)
-            ak1.metric("Arquivos encontrados", len(adf))
-            ak2.metric("Anos disponíveis", ", ".join(sorted(adf["Ano"].dropna().unique())))
-            ak3.metric("Filtros / Bandas", ", ".join(sorted(adf["Filter"].dropna().unique())))
-            st.dataframe(
-                adf[["Mid-Date", "Filter", "Band", "Phase", "PABL", "PABB", "Contact"]],
-                use_container_width=True,
-                hide_index=True,
-            )
-            st.download_button(
-                "📥 Baixar Tabela ALCDEF em Excel (.xlsx)",
-                data=build_generic_excel_bytes(adf, sheet_name="ALCDEF"),
-                file_name=f"alcdef_{re.sub(r'[^a-zA-Z0-9]+', '_', alc_q)}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            )
+    articles = load_group_articles()
+    active_email = get_authenticated_user_email()
+    is_oidc = bool(
+        getattr(getattr(st, "user", None), "is_logged_in", False)
+        and getattr(getattr(st, "user", None), "email", "")
+    )
+
+    with st.container(border=True):
+        if is_oidc:
+            st.success(f"Sessão autenticada via OIDC: **{active_email}**")
+            if st.button("Sair", key="oidc_logout_btn"):
+                st.logout()
         else:
-            st.warning(ares["note"])
-        st.link_button("Abrir no ALCDEF (alcdef.org)", ares["url"])
+            st.warning(
+                "Modo de identificação local (sem login Google OIDC configurado). "
+                "Para proteção real no deploy público do Streamlit Community Cloud, "
+                "configure `[auth]` em **Secrets** para ativar `st.login()` / `st.user.email`."
+            )
+            ac_in, ac_btn = st.columns([3, 1])
+            typed_email = ac_in.text_input(
+                "Informe seu e-mail para acessar seus artigos:",
+                value=active_email,
+                placeholder="seu.email@unesp.br",
+                key="group_email_field",
+            )
+            if ac_btn.button("Entrar", type="primary", use_container_width=True, key="group_email_btn"):
+                st.session_state["local_user_email"] = typed_email.strip().lower()
+                st.rerun()
+
+    active_email = get_authenticated_user_email()
+    is_admin = active_email == ADMIN_EMAIL.lower()
+
+    if is_admin:
+        st.success(f"🔑 Modo **Administradora** ativo ({ADMIN_EMAIL}). Você pode gerenciar artigos, links e acessos.")
+        with st.expander("➕ Criar Novo Artigo do Grupo"):
+            with st.form("form_new_group_article"):
+                na_title = st.text_input("Título do artigo *")
+                na_target = st.text_input("Meta de colaboradores (ex: Compartilhamento inicial: 6 pessoas)")
+                na_ov = st.text_input("Link do Overleaf", placeholder="https://www.overleaf.com/...")
+                na_dr = st.text_input("Link do Google Drive (dados)", placeholder="https://drive.google.com/...")
+                na_notes = st.text_area("Observações")
+                if st.form_submit_button("Criar Artigo", type="primary"):
+                    if not na_title.strip():
+                        st.error("Informe o título do artigo.")
+                    else:
+                        slug = re.sub(r"[^a-z0-9]+", "-", na_title.lower()).strip("-") or f"artigo-{len(articles)+1}"
+                        articles.append(
+                            {
+                                "id": f"{slug}-{len(articles)+1}",
+                                "title": na_title.strip(),
+                                "target_note": na_target.strip() or "Compartilhamento restrito",
+                                "overleaf_url": na_ov.strip(),
+                                "drive_url": na_dr.strip(),
+                                "allowed_emails": [ADMIN_EMAIL],
+                                "notes": na_notes.strip(),
+                            }
+                        )
+                        save_group_articles(articles)
+                        st.success(f"Artigo '{na_title}' criado!")
+                        st.rerun()
+
+    visible_articles = [
+        a for a in articles
+        if is_admin or (active_email and active_email in [e.strip().lower() for e in a.get("allowed_emails", [])])
+    ]
+
+    if not visible_articles:
+        if not active_email:
+            st.info("Informe seu e-mail acima para visualizar os artigos liberados para você.")
+        else:
+            st.error(
+                f"O e-mail **{active_email}** não possui artigos liberados no momento. "
+                f"Solicite acesso para **{ADMIN_EMAIL}**."
+            )
+    else:
+        for idx, art in enumerate(visible_articles):
+            art_id = str(art.get("id", idx))
+            members = [str(e).strip().lower() for e in art.get("allowed_emails", []) if str(e).strip()]
+            with st.container(border=True):
+                h_col1, h_col2 = st.columns([4, 1])
+                h_col1.markdown(f"### 📄 {art.get('title', 'Artigo')}")
+                h_col1.caption(f"{art.get('target_note', '')} • **{len(members)}** e-mail(s) com acesso")
+                if art.get("notes"):
+                    st.write(art["notes"])
+
+                l_col1, l_col2 = st.columns(2)
+                ov_url = str(art.get("overleaf_url", "")).strip()
+                dr_url = str(art.get("drive_url", "")).strip()
+                if ov_url:
+                    l_col1.link_button("📝 Abrir no Overleaf", ov_url, use_container_width=True)
+                else:
+                    l_col1.button("📝 Overleaf não cadastrado", disabled=True, use_container_width=True, key=f"ov_empty_{art_id}")
+                if dr_url:
+                    l_col2.link_button("📁 Abrir Drive (Dados)", dr_url, use_container_width=True)
+                else:
+                    l_col2.button("📁 Drive não cadastrado", disabled=True, use_container_width=True, key=f"dr_empty_{art_id}")
+
+                if is_admin:
+                    with st.expander(f"⚙️ Gerenciar links e acessos — {art.get('title', '')}"):
+                        with st.form(f"form_links_{art_id}"):
+                            new_ov = st.text_input("Link do Overleaf", value=ov_url, key=f"in_ov_{art_id}")
+                            new_dr = st.text_input("Link do Google Drive (dados)", value=dr_url, key=f"in_dr_{art_id}")
+                            new_notes = st.text_area("Notas", value=str(art.get("notes", "")), key=f"in_nt_{art_id}")
+                            if st.form_submit_button("Salvar Links"):
+                                art["overleaf_url"] = new_ov.strip()
+                                art["drive_url"] = new_dr.strip()
+                                art["notes"] = new_notes.strip()
+                                save_group_articles(articles)
+                                st.success("Links atualizados!")
+                                st.rerun()
+
+                        st.markdown("**E-mails com acesso:**")
+                        for m_email in members:
+                            mc1, mc2 = st.columns([4, 1])
+                            mc1.write(f"• {m_email}" + (" *(admin)*" if m_email == ADMIN_EMAIL.lower() else ""))
+                            if m_email != ADMIN_EMAIL.lower():
+                                if mc2.button("Remover", key=f"rm_{art_id}_{m_email}"):
+                                    art["allowed_emails"] = [e for e in members if e != m_email]
+                                    save_group_articles(articles)
+                                    st.rerun()
+
+                        add_c1, add_c2 = st.columns([3, 1])
+                        new_member = add_c1.text_input(
+                            "Adicionar e-mail colaborador:",
+                            placeholder="colaborador@instituicao.br",
+                            key=f"add_em_{art_id}",
+                        )
+                        if add_c2.button("Adicionar", key=f"add_btn_{art_id}", use_container_width=True):
+                            em_clean = new_member.strip().lower()
+                            if not em_clean or "@" not in em_clean or "." not in em_clean:
+                                st.error("Informe um e-mail válido.")
+                            elif em_clean in members:
+                                st.info("Este e-mail já tem acesso.")
+                            else:
+                                art["allowed_emails"] = members + [em_clean]
+                                save_group_articles(articles)
+                                st.success(f"Acesso liberado para {em_clean}!")
+                                st.rerun()
+
+                        if st.button("🗑️ Excluir este artigo", key=f"del_art_{art_id}"):
+                            articles = [a for a in articles if a.get("id") != art.get("id")]
+                            save_group_articles(articles)
+                            st.rerun()
+
+    render_footer("group_articles")
 
 # ------------------------------------------------------------------------------
-# ABA 7: REFERÊNCIAS & ARTIGOS
+# ABA 7: REFERÊNCIAS CIENTÍFICAS (OPENALEX & ARXIV)
 # ------------------------------------------------------------------------------
 with tab7:
     st.subheader("📄 Referências Científicas (Nome ou Número no Título)")
@@ -1475,4 +1704,7 @@ with tab7:
             )
         elif not st.session_state.get("refs_err"):
             st.info("Nenhum artigo encontrado com esse título. Tente desmarcar o filtro estrito acima.")
+
+    render_footer("references")
+
 

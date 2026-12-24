@@ -63,7 +63,9 @@ import com.example.data.SbdbBodyInfo
 import com.example.data.orNotInformed
 import com.example.ui.PlannerMode
 import com.example.ui.PlannerState
+import com.example.ui.components.AppAttributionFooter
 import com.example.ui.components.ElevationAirmassChart
+import com.example.ui.components.TabAttributions
 import com.example.ui.theme.AmberSecondary
 import com.example.ui.theme.CoralWarning
 import com.example.ui.theme.CyanPrimary
@@ -442,7 +444,9 @@ fun PlannerScreen(
             }
         }
 
-        item { Spacer(Modifier.height(14.dp)) }
+        item {
+            AppAttributionFooter(attributionText = TabAttributions.PLANNER)
+        }
     }
 }
 

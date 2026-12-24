@@ -6,10 +6,12 @@ class AstroRepository(
     private val objectDao: AstroObjectDao,
     private val observatoryDao: ObservatoryDao,
     private val observationDao: ObservationDao,
+    private val groupArticleDao: GroupArticleDao,
 ) {
     val objects: Flow<List<AstroObject>> = objectDao.getAllObjects()
     val observatories: Flow<List<Observatory>> = observatoryDao.getAllObservatories()
     val observations: Flow<List<Observation>> = observationDao.getAllObservations()
+    val groupArticles: Flow<List<GroupArticle>> = groupArticleDao.getAllArticles()
 
     suspend fun ensureSeeded() {
         if (observatoryDao.count() == 0) {
@@ -78,6 +80,28 @@ class AstroRepository(
                 )
             )
         }
+        if (groupArticleDao.count() == 0) {
+            groupArticleDao.insertAll(
+                listOf(
+                    GroupArticle(
+                        title = "Artigo 3548 Eurybates II",
+                        targetCollaboratorsNote = "Compartilhamento inicial: 8 pessoas",
+                        overleafUrl = "",
+                        driveUrl = "",
+                        allowedEmailsCsv = "nicoli.rocha@unesp.br",
+                        notes = "Adicione os e-mails dos 8 colaboradores e os links do Overleaf e Google Drive.",
+                    ),
+                    GroupArticle(
+                        title = "Artigo Didymos-Dimorphos",
+                        targetCollaboratorsNote = "Compartilhamento inicial: 4 pessoas",
+                        overleafUrl = "",
+                        driveUrl = "",
+                        allowedEmailsCsv = "nicoli.rocha@unesp.br",
+                        notes = "Adicione os e-mails dos 4 colaboradores e os links do Overleaf e Google Drive.",
+                    ),
+                )
+            )
+        }
     }
 
     suspend fun addObject(obj: AstroObject): Long = objectDao.insert(obj)
@@ -91,4 +115,8 @@ class AstroRepository(
     suspend fun addObservation(observation: Observation): Long = observationDao.insert(observation)
     suspend fun deleteObservation(observation: Observation) = observationDao.delete(observation)
     suspend fun importObservations(list: List<Observation>) = observationDao.insertAll(list)
+
+    suspend fun addGroupArticle(article: GroupArticle): Long = groupArticleDao.insert(article)
+    suspend fun updateGroupArticle(article: GroupArticle) = groupArticleDao.update(article)
+    suspend fun deleteGroupArticle(article: GroupArticle) = groupArticleDao.delete(article)
 }

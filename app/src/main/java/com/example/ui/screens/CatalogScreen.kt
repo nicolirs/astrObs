@@ -59,6 +59,8 @@ import com.example.data.AstroObject
 import com.example.data.Observation
 import com.example.data.Observatory
 import com.example.data.orNotInformed
+import com.example.ui.components.AppAttributionFooter
+import com.example.ui.components.TabAttributions
 import com.example.ui.theme.AmberSecondary
 import com.example.ui.theme.CyanPrimary
 import com.example.ui.theme.EmeraldVisible
@@ -273,6 +275,10 @@ fun CatalogScreen(
                         ObservatoryCard(site = site)
                     }
                 }
+            }
+
+            item {
+                AppAttributionFooter(attributionText = TabAttributions.CATALOG)
             }
         }
     }

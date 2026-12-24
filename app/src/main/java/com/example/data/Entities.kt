@@ -49,6 +49,24 @@ data class Observation(
     val tempoObservadoH: Double?,
 )
 
+@Entity(tableName = "group_articles")
+data class GroupArticle(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val targetCollaboratorsNote: String,
+    val overleafUrl: String,
+    val driveUrl: String,
+    val allowedEmailsCsv: String,
+    val notes: String = "",
+)
+
+fun GroupArticle.allowedEmailsList(): List<String> =
+    allowedEmailsCsv
+        .split(",", ";", "\n")
+        .map { it.trim().lowercase() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+
 fun String?.orNotInformed(): String {
     val trimmed = this?.trim().orEmpty()
     return if (trimmed.isEmpty() || trimmed.equals("nan", ignoreCase = true) || trimmed.equals("null", ignoreCase = true)) {

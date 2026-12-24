@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -59,4 +60,25 @@ interface ObservationDao {
 
     @Delete
     suspend fun delete(observation: Observation)
+}
+
+@Dao
+interface GroupArticleDao {
+    @Query("SELECT * FROM group_articles ORDER BY id ASC")
+    fun getAllArticles(): Flow<List<GroupArticle>>
+
+    @Query("SELECT COUNT(*) FROM group_articles")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(article: GroupArticle): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(articles: List<GroupArticle>)
+
+    @Update
+    suspend fun update(article: GroupArticle)
+
+    @Delete
+    suspend fun delete(article: GroupArticle)
 }

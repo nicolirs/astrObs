@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,13 +20,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MenuBook
-import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.AppTab
 import com.example.ui.AstroViewModel
+import com.example.ui.components.AppBrandingHeader
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ModelsAndCurvesScreen
@@ -86,7 +88,6 @@ private enum class CsvImportTarget {
 
 private enum class ExcelExportTarget {
     VISIBILITY,
-    ALCDEF,
     REFERENCES,
 }
 
@@ -102,7 +103,7 @@ private val destinations = listOf(
     NavDestination(AppTab.DASHBOARD, R.string.tab_dashboard, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "nav_dashboard"),
     NavDestination(AppTab.CATALOG, R.string.tab_catalog, Icons.Rounded.TableChart, Icons.Outlined.TableChart, "nav_catalog"),
     NavDestination(AppTab.PLANNER, R.string.tab_planner, Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_planner"),
-    NavDestination(AppTab.MODELS, R.string.tab_models, Icons.Rounded.ShowChart, Icons.Outlined.ShowChart, "nav_models"),
+    NavDestination(AppTab.MODELS, R.string.tab_models, Icons.Rounded.Link, Icons.Outlined.Link, "nav_models"),
     NavDestination(AppTab.REFERENCES, R.string.tab_references, Icons.Rounded.MenuBook, Icons.Outlined.MenuBook, "nav_references"),
 )
 
@@ -168,7 +169,6 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
                 val xlsxBytes = withContext(Dispatchers.Default) {
                     when (pendingExcelTarget) {
                         ExcelExportTarget.VISIBILITY -> vm.buildVisibilityExcelBytes()
-                        ExcelExportTarget.ALCDEF -> vm.buildAlcdefExcelBytes()
                         ExcelExportTarget.REFERENCES -> vm.buildReferencesExcelBytes()
                     }
                 }
@@ -255,60 +255,66 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
                     }
                 }
 
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    when (state.activeTab) {
-                        AppTab.DASHBOARD -> DashboardScreen(
-                            stats = state.stats,
-                            onGoToPlanner = { vm.selectTab(AppTab.PLANNER) },
-                            onGoToRegister = { vm.selectTab(AppTab.REGISTER) },
-                            onImportCsvClick = { triggerImport(CsvImportTarget.OBSERVATIONS) },
-                        )
-                        AppTab.CATALOG -> CatalogScreen(
-                            objects = state.objects,
-                            observatories = state.observatories,
-                            observations = state.observations,
-                            onPlanObject = { vm.planVisibilityForObject(it) },
-                            onDeleteObservation = { vm.deleteObservation(it) },
-                        )
-                        AppTab.PLANNER -> PlannerScreen(
-                            state = state.planner,
-                            objects = state.objects,
-                            observatories = state.observatories,
-                            onUpdatePlanner = vm::updatePlanner,
-                            onCalculate = vm::calculateVisibility,
-                            onSelectChartObservatory = vm::selectChartObservatory,
-                            onSearchSbdb = { vm.searchSbdb() },
-                            onFetchHorizons = vm::fetchHorizonsForSbdb,
-                            onSaveSbdbToCatalog = vm::saveSbdbToCatalog,
-                            onExportExcel = { triggerExcelExport(ExcelExportTarget.VISIBILITY, "visibilidade_astroplan.xlsx") },
-                        )
-                        AppTab.MODELS -> ModelsAndCurvesScreen(
-                            state = state.research,
-                            objects = state.objects,
-                            onQueryChange = vm::updateResearchQuery,
-                            onSearchDamit = vm::searchDamit,
-                            onSearchAlcdef = vm::searchAlcdef,
-                            onExportAlcdefExcel = { triggerExcelExport(ExcelExportTarget.ALCDEF, "curvas_alcdef.xlsx") },
-                        )
-                        AppTab.REFERENCES -> ReferencesScreen(
-                            state = state.research,
-                            objects = state.objects,
-                            onQueryChange = vm::updateResearchQuery,
-                            onStrictToggle = vm::updateStrictRefTitleMatch,
-                            onSearchReferences = vm::searchReferences,
-                            onExportExcel = { triggerExcelExport(ExcelExportTarget.REFERENCES, "referencias_artigos.xlsx") },
-                        )
-                        AppTab.REGISTER -> RegisterScreen(
-                            objects = state.objects,
-                            observatories = state.observatories,
-                            onAddObject = vm::addObject,
-                            onAddObservatory = vm::addObservatory,
-                            onAddObservation = vm::addObservation,
-                            onImportObjectsCsv = { triggerImport(CsvImportTarget.OBJECTS) },
-                            onImportObservatoriesCsv = { triggerImport(CsvImportTarget.OBSERVATORIES) },
-                            onImportObservationsCsv = { triggerImport(CsvImportTarget.OBSERVATIONS) },
-                            onExportObservationsCsv = { createCsvLauncher.launch("observacoes_astroplan.csv") },
-                        )
+                Column(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    // Persistent top branding header with both logos and authorship
+                    AppBrandingHeader()
+
+                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                        when (state.activeTab) {
+                            AppTab.DASHBOARD -> DashboardScreen(
+                                stats = state.stats,
+                                onGoToPlanner = { vm.selectTab(AppTab.PLANNER) },
+                                onGoToRegister = { vm.selectTab(AppTab.REGISTER) },
+                                onImportCsvClick = { triggerImport(CsvImportTarget.OBSERVATIONS) },
+                            )
+                            AppTab.CATALOG -> CatalogScreen(
+                                objects = state.objects,
+                                observatories = state.observatories,
+                                observations = state.observations,
+                                onPlanObject = { vm.planVisibilityForObject(it) },
+                                onDeleteObservation = { vm.deleteObservation(it) },
+                            )
+                            AppTab.PLANNER -> PlannerScreen(
+                                state = state.planner,
+                                objects = state.objects,
+                                observatories = state.observatories,
+                                onUpdatePlanner = vm::updatePlanner,
+                                onCalculate = vm::calculateVisibility,
+                                onSelectChartObservatory = vm::selectChartObservatory,
+                                onSearchSbdb = { vm.searchSbdb() },
+                                onFetchHorizons = vm::fetchHorizonsForSbdb,
+                                onSaveSbdbToCatalog = vm::saveSbdbToCatalog,
+                                onExportExcel = { triggerExcelExport(ExcelExportTarget.VISIBILITY, "visibilidade_astroplan.xlsx") },
+                            )
+                            AppTab.MODELS -> ModelsAndCurvesScreen()
+                            AppTab.REFERENCES -> ReferencesScreen(
+                                state = state.research,
+                                objects = state.objects,
+                                groupArticles = state.groupArticles,
+                                activeUserEmail = state.activeUserEmail,
+                                onSetActiveEmail = vm::setActiveUserEmail,
+                                onAddGroupArticle = vm::addGroupArticle,
+                                onUpdateGroupArticleLinks = vm::updateGroupArticleLinks,
+                                onAddEmailToArticle = vm::addEmailToArticle,
+                                onRemoveEmailFromArticle = vm::removeEmailFromArticle,
+                                onDeleteGroupArticle = vm::deleteGroupArticle,
+                                onQueryChange = vm::updateResearchQuery,
+                                onStrictToggle = vm::updateStrictRefTitleMatch,
+                                onSearchReferences = vm::searchReferences,
+                                onExportExcel = { triggerExcelExport(ExcelExportTarget.REFERENCES, "referencias_artigos.xlsx") },
+                            )
+                            AppTab.REGISTER -> RegisterScreen(
+                                objects = state.objects,
+                                observatories = state.observatories,
+                                onAddObject = vm::addObject,
+                                onAddObservatory = vm::addObservatory,
+                                onAddObservation = vm::addObservation,
+                                onImportObjectsCsv = { triggerImport(CsvImportTarget.OBJECTS) },
+                                onImportObservatoriesCsv = { triggerImport(CsvImportTarget.OBSERVATORIES) },
+                                onImportObservationsCsv = { triggerImport(CsvImportTarget.OBSERVATIONS) },
+                                onExportObservationsCsv = { createCsvLauncher.launch("observacoes_astroplan.csv") },
+                            )
+                        }
                     }
                 }
             }

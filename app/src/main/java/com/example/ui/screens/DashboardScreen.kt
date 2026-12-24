@@ -48,8 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.DashboardStats
+import com.example.ui.components.AppAttributionFooter
 import com.example.ui.components.DistributionDonutChart
 import com.example.ui.components.HorizontalBarChart
+import com.example.ui.components.TabAttributions
 import com.example.ui.components.VerticalYearChart
 import com.example.ui.theme.AmberSecondary
 import com.example.ui.theme.CyanPrimary
@@ -289,7 +291,9 @@ fun DashboardScreen(
             }
         }
 
-        item { Spacer(Modifier.height(12.dp)) }
+        item {
+            AppAttributionFooter(attributionText = TabAttributions.DASHBOARD)
+        }
     }
 }
 

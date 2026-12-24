@@ -8,14 +8,13 @@ import com.example.astronomy.CoordParseResult
 import com.example.astronomy.DateYmd
 import com.example.astronomy.ObjectVisibilityResult
 import com.example.astronomy.ObservatoryVisibilityResult
-import com.example.data.AlcdefSearchResult
 import com.example.data.AstroDatabase
 import com.example.data.AstroObject
 import com.example.data.AstroRepository
 import com.example.data.AstroResearchClient
 import com.example.data.CsvHelper
-import com.example.data.DamitSearchResult
 import com.example.data.ExcelExporter
+import com.example.data.GroupArticle
 import com.example.data.HorizonsEphemerisPoint
 import com.example.data.JplAstroClient
 import com.example.data.JplResult
@@ -24,6 +23,8 @@ import com.example.data.Observation
 import com.example.data.Observatory
 import com.example.data.SbdbBodyInfo
 import com.example.data.VisibilityExportRow
+import com.example.data.allowedEmailsList
+import com.example.ui.components.AppBranding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,12 +49,6 @@ enum class AppTab(val index: Int) {
 
 data class ResearchState(
     val targetQuery: String = "3548 Eurybates",
-    val isLoadingDamit: Boolean = false,
-    val damitResult: DamitSearchResult? = null,
-    val damitError: String? = null,
-    val isLoadingAlcdef: Boolean = false,
-    val alcdefResult: AlcdefSearchResult? = null,
-    val alcdefError: String? = null,
     val isLoadingRefs: Boolean = false,
     val strictRefTitleMatch: Boolean = true,
     val hasSearchedRefs: Boolean = false,
@@ -111,6 +106,8 @@ data class MainUiState(
     val objects: List<AstroObject> = emptyList(),
     val observatories: List<Observatory> = emptyList(),
     val observations: List<Observation> = emptyList(),
+    val groupArticles: List<GroupArticle> = emptyList(),
+    val activeUserEmail: String = "",
     val stats: DashboardStats = DashboardStats(),
     val planner: PlannerState = PlannerState(),
     val research: ResearchState = ResearchState(),
@@ -118,11 +115,17 @@ data class MainUiState(
 
 class AstroViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AstroDatabase.getInstance(application)
-    private val repository = AstroRepository(db.objectDao(), db.observatoryDao(), db.observationDao())
+    private val repository = AstroRepository(
+        db.objectDao(),
+        db.observatoryDao(),
+        db.observationDao(),
+        db.groupArticleDao(),
+    )
 
     private val _activeTab = MutableStateFlow(AppTab.DASHBOARD)
     private val _planner = MutableStateFlow(PlannerState())
     private val _research = MutableStateFlow(ResearchState())
+    private val _activeUserEmail = MutableStateFlow("")
     private val _snackbar = MutableSharedFlow<String>()
     val snackbar = _snackbar.asSharedFlow()
 
@@ -133,6 +136,9 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val observations: StateFlow<List<Observation>> = repository.observations
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val groupArticles: StateFlow<List<GroupArticle>> = repository.groupArticles
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _baseData = combine(
@@ -156,8 +162,17 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    val uiState: StateFlow<MainUiState> = combine(_baseData, _research) { base, research ->
-        base.copy(research = research)
+    val uiState: StateFlow<MainUiState> = combine(
+        _baseData,
+        _research,
+        groupArticles,
+        _activeUserEmail,
+    ) { base, research, articles, email ->
+        base.copy(
+            research = research,
+            groupArticles = articles,
+            activeUserEmail = email,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MainUiState())
 
     init {
@@ -458,35 +473,13 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
         return ExcelExporter.buildVisibilityWorkbook(rows)
     }
 
-    // ---- DAMIT / ALCDEF / Referências ----
+    // ---- Referências (OpenAlex / arXiv) & Artigos do Grupo ----
     fun updateResearchQuery(q: String) {
-        _research.update { it.copy(targetQuery = q, damitError = null, alcdefError = null, refsError = null) }
+        _research.update { it.copy(targetQuery = q, refsError = null) }
     }
 
     fun updateStrictRefTitleMatch(strict: Boolean) {
         _research.update { it.copy(strictRefTitleMatch = strict) }
-    }
-
-    fun searchDamit() {
-        val q = _research.value.targetQuery.trim()
-        _research.update { it.copy(isLoadingDamit = true, damitError = null, damitResult = null) }
-        viewModelScope.launch {
-            when (val res = AstroResearchClient.searchDamit(q)) {
-                is JplResult.Success -> _research.update { it.copy(isLoadingDamit = false, damitResult = res.data) }
-                is JplResult.Error -> _research.update { it.copy(isLoadingDamit = false, damitError = res.message) }
-            }
-        }
-    }
-
-    fun searchAlcdef() {
-        val q = _research.value.targetQuery.trim()
-        _research.update { it.copy(isLoadingAlcdef = true, alcdefError = null, alcdefResult = null) }
-        viewModelScope.launch {
-            when (val res = AstroResearchClient.searchAlcdef(q)) {
-                is JplResult.Success -> _research.update { it.copy(isLoadingAlcdef = false, alcdefResult = res.data) }
-                is JplResult.Error -> _research.update { it.copy(isLoadingAlcdef = false, alcdefError = res.message) }
-            }
-        }
     }
 
     fun searchReferences() {
@@ -501,13 +494,6 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun buildAlcdefExcelBytes(): ByteArray {
-        val res = _research.value.alcdefResult ?: return ByteArray(0)
-        val headers = listOf("Mid-Date", "Ano", "Filter", "Band", "Phase", "PABL", "PABB", "Contact")
-        val rows = res.rows.map { listOf(it.midDate, it.year, it.filter, it.band, it.phase, it.pabl, it.pabb, it.contact) }
-        return ExcelExporter.buildGenericWorkbook("ALCDEF", headers, rows)
-    }
-
     fun buildReferencesExcelBytes(): ByteArray {
         val refs = _research.value.references
         val headers = listOf("Título", "Autores", "Ano", "Periódico", "Citações", "Fonte", "DOI / Link")
@@ -515,6 +501,105 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
             listOf(it.title, it.authors, it.year?.toString().orEmpty(), it.venue, it.citedByCount?.toString().orEmpty(), it.source, it.doiOrUrl)
         }
         return ExcelExporter.buildGenericWorkbook("Referencias", headers, rows)
+    }
+
+    fun setActiveUserEmail(email: String) {
+        _activeUserEmail.value = email.trim().lowercase()
+    }
+
+    private fun isAdmin(): Boolean =
+        _activeUserEmail.value.trim().equals(AppBranding.ADMIN_EMAIL, ignoreCase = true)
+
+    fun addGroupArticle(title: String, targetNote: String, overleafUrl: String, driveUrl: String, notes: String): Boolean {
+        if (!isAdmin()) {
+            emitMessage("Apenas ${AppBranding.ADMIN_EMAIL} pode adicionar ou editar artigos.")
+            return false
+        }
+        if (title.isBlank()) {
+            emitMessage("Informe o título do artigo.")
+            return false
+        }
+        viewModelScope.launch {
+            repository.addGroupArticle(
+                GroupArticle(
+                    title = title.trim(),
+                    targetCollaboratorsNote = targetNote.trim().ifBlank { "Compartilhamento restrito" },
+                    overleafUrl = overleafUrl.trim(),
+                    driveUrl = driveUrl.trim(),
+                    allowedEmailsCsv = AppBranding.ADMIN_EMAIL,
+                    notes = notes.trim(),
+                )
+            )
+            emitMessage("Artigo \"$title\" criado!")
+        }
+        return true
+    }
+
+    fun updateGroupArticleLinks(article: GroupArticle, overleafUrl: String, driveUrl: String, notes: String) {
+        if (!isAdmin()) {
+            emitMessage("Apenas ${AppBranding.ADMIN_EMAIL} pode alterar links.")
+            return
+        }
+        viewModelScope.launch {
+            repository.updateGroupArticle(
+                article.copy(
+                    overleafUrl = overleafUrl.trim(),
+                    driveUrl = driveUrl.trim(),
+                    notes = notes.trim(),
+                )
+            )
+            emitMessage("Links de \"${article.title}\" atualizados!")
+        }
+    }
+
+    fun addEmailToArticle(article: GroupArticle, newEmail: String) {
+        if (!isAdmin()) {
+            emitMessage("Apenas ${AppBranding.ADMIN_EMAIL} pode liberar acessos.")
+            return
+        }
+        val clean = newEmail.trim().lowercase()
+        if (clean.isEmpty() || !clean.contains("@") || !clean.contains(".")) {
+            emitMessage("Informe um e-mail válido.")
+            return
+        }
+        val current = article.allowedEmailsList().toMutableList()
+        if (clean in current) {
+            emitMessage("Este e-mail já tem acesso a \"${article.title}\".")
+            return
+        }
+        current.add(clean)
+        viewModelScope.launch {
+            repository.updateGroupArticle(article.copy(allowedEmailsCsv = current.joinToString(",")))
+            emitMessage("Acesso liberado para $clean.")
+        }
+    }
+
+    fun removeEmailFromArticle(article: GroupArticle, emailToRemove: String) {
+        if (!isAdmin()) {
+            emitMessage("Apenas ${AppBranding.ADMIN_EMAIL} pode remover acessos.")
+            return
+        }
+        val clean = emailToRemove.trim().lowercase()
+        if (clean == AppBranding.ADMIN_EMAIL.lowercase()) {
+            emitMessage("A administradora principal não pode ser removida.")
+            return
+        }
+        val updated = article.allowedEmailsList().filterNot { it == clean }
+        viewModelScope.launch {
+            repository.updateGroupArticle(article.copy(allowedEmailsCsv = updated.joinToString(",")))
+            emitMessage("Acesso removido de $clean.")
+        }
+    }
+
+    fun deleteGroupArticle(article: GroupArticle) {
+        if (!isAdmin()) {
+            emitMessage("Apenas ${AppBranding.ADMIN_EMAIL} pode remover artigos.")
+            return
+        }
+        viewModelScope.launch {
+            repository.deleteGroupArticle(article)
+            emitMessage("Artigo \"${article.title}\" removido.")
+        }
     }
 
     fun addObject(
