@@ -63,9 +63,9 @@ import com.example.data.SbdbBodyInfo
 import com.example.data.orNotInformed
 import com.example.ui.PlannerMode
 import com.example.ui.PlannerState
+import com.example.ui.LocalAppStrings
 import com.example.ui.components.AppAttributionFooter
 import com.example.ui.components.ElevationAirmassChart
-import com.example.ui.components.TabAttributions
 import com.example.ui.theme.AmberSecondary
 import com.example.ui.theme.CoralWarning
 import com.example.ui.theme.CyanPrimary
@@ -86,6 +86,7 @@ fun PlannerScreen(
     onExportExcel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -98,7 +99,7 @@ fun PlannerScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "Planejador de Visibilidade",
+                    text = strings.plannerTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
@@ -445,7 +446,7 @@ fun PlannerScreen(
         }
 
         item {
-            AppAttributionFooter(attributionText = TabAttributions.PLANNER)
+            AppAttributionFooter(attributionText = strings.attributions.planner)
         }
     }
 }

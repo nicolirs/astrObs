@@ -15,11 +15,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +41,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.AppLanguage
+import com.example.ui.LocalAppLanguage
+import com.example.ui.LocalAppStrings
 import com.example.ui.theme.CyanPrimary
 import com.example.ui.theme.ObsidianNight
 
@@ -41,45 +54,19 @@ object AppBranding {
     const val ADMIN_EMAIL = "nicoli.rocha@unesp.br"
 }
 
-object TabAttributions {
-    const val DASHBOARD =
-        "Observation logs and target catalog curated by Nicoli Rocha (Observacoes_Astro.xlsx).\n" +
-            "Visual summaries and session aggregations generated locally from the group's database.\n" +
-            "Platform developed for observational campaigns of minor bodies (OPD, Goytacazes, OASI)."
-
-    const val CATALOG =
-        "Object catalog, observatory coordinates, and session logs sourced from Observacoes_Astro.xlsx.\n" +
-            "Optional orbital reference metadata cross-checked via the MPC (Minor Planet Center) and JPL SBDB.\n" +
-            "Auxiliary summary columns (U–W / Unnamed) are filtered out automatically on import."
-
-    const val PLANNER =
-        "Orbital elements and ephemerides provided by the NASA/JPL Small-Body Database (SBDB) and Horizons System.\n" +
-            "Sidereal time and horizontal coordinate transformations based on algorithms presented in " +
-            "\"Astronomical Algorithms\" by Jean Meeus.\n" +
-            "Atmospheric airmass estimated using the Kasten & Young (1989) empirical relation."
-
-    const val LINKS =
-        "3D asteroid shape models and spin states provided by DAMIT (Database of Asteroid Models from Inversion Techniques, Charles University).\n" +
-            "Lightcurve photometry records archived by ALCDEF (Asteroid Lightcurve Data Exchange Format).\n" +
-            "Orbital elements and ephemerides links provided by the MPC (Minor Planet Center) and NASA/JPL Solar System Dynamics."
-
-    const val ARTICLES =
-        "Published literature metadata retrieved from OpenAlex and arXiv APIs (title-matching query).\n" +
-            "Collaborative manuscript links (Overleaf & Google Drive) managed exclusively by ${AppBranding.ADMIN_EMAIL}.\n" +
-            "Always verify DOIs, publication metadata, and dataset versions prior to citation."
-
-    const val REGISTER =
-        "Local database entries stored on-device with Room (SQLite) and compatible with Observacoes_Astro.xlsx CSV exports.\n" +
-            "Coordinate validation follows standard equatorial sexagesimal notation (RA/Dec, J2000) as described by Jean Meeus.\n" +
-            "Auxiliary summary columns (U–W / Unnamed) are safely ignored during spreadsheet import."
-}
-
 /**
- * Persistent top branding bar with both remastered logos and authorship.
- * Displayed across every screen and tab of the app.
+ * Persistent top branding bar with both remastered logos, full Grupo ORION name,
+ * authorship, and top-right PT / EN / ES language selector.
  */
 @Composable
-fun AppBrandingHeader(modifier: Modifier = Modifier) {
+fun AppBrandingHeader(
+    onSelectLanguage: (AppLanguage) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val language = LocalAppLanguage.current
+    val strings = LocalAppStrings.current
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Surface(
         color = ObsidianNight,
         tonalElevation = 2.dp,
@@ -91,9 +78,9 @@ fun AppBrandingHeader(modifier: Modifier = Modifier) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Circular ORION emblem
                 Image(
@@ -101,26 +88,26 @@ fun AppBrandingHeader(modifier: Modifier = Modifier) {
                     contentDescription = "Logo Orbital and Rotational Research in Irregular Objects and Observational Astronomy",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .border(1.dp, CyanPrimary.copy(alpha = 0.45f), CircleShape),
                 )
 
-                // Title & authorship
+                // Full Group ORION title & authorship
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
                     Text(
-                        text = "AstroPlan • ORION",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = strings.groupFullTitle,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = AppBranding.AUTHOR_LINE,
+                        text = "${strings.authorshipLabel}: ${AppBranding.AUTHOR_LINE}",
                         style = MaterialTheme.typography.labelSmall,
                         color = CyanPrimary,
                         maxLines = 1,
@@ -128,10 +115,10 @@ fun AppBrandingHeader(modifier: Modifier = Modifier) {
                     )
                 }
 
-                // NR monogram (always rendered over dark ObsidianNight box for contrast)
+                // NR monogram (rendered on dark box for contrast)
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(ObsidianNight)
                         .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
@@ -142,8 +129,52 @@ fun AppBrandingHeader(modifier: Modifier = Modifier) {
                         painter = painterResource(id = R.drawable.logo_nr),
                         contentDescription = "Monograma Nicoli Rocha",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(30.dp),
                     )
+                }
+
+                // Top-right PT / EN / ES selector (48.dp touch target)
+                Box {
+                    TextButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("language_selector_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Language,
+                            contentDescription = "Selecionar idioma",
+                            tint = CyanPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.size(4.dp))
+                        Text(
+                            text = language.shortLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        AppLanguage.entries.forEach { lang ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (lang == AppLanguage.PT) "${lang.label} (Oficial)" else lang.label,
+                                        fontWeight = if (lang == language) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                },
+                                onClick = {
+                                    onSelectLanguage(lang)
+                                    menuExpanded = false
+                                },
+                                modifier = Modifier.testTag("language_option_${lang.code}"),
+                            )
+                        }
+                    }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
@@ -152,14 +183,17 @@ fun AppBrandingHeader(modifier: Modifier = Modifier) {
 }
 
 /**
- * Reusable footer placed at the end of every tab and screen with both logos,
- * academic data-source attribution, and Nicoli Rocha's authorship.
+ * Reusable footer placed at the end of every tab and screen with translated
+ * academic data-source attribution, the active-source note, both logos,
+ * and Nicoli Rocha's authorship.
  */
 @Composable
 fun AppAttributionFooter(
     attributionText: String,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
+
     Column(
         modifier = modifier
             .widthIn(max = 840.dp)
@@ -189,6 +223,13 @@ fun AppAttributionFooter(
                     textAlign = TextAlign.Center,
                 )
 
+                Text(
+                    text = strings.activeSourceTemplate,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CyanPrimary.copy(alpha = 0.9f),
+                    textAlign = TextAlign.Center,
+                )
+
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
                 Row(
@@ -207,7 +248,7 @@ fun AppAttributionFooter(
                     Spacer(Modifier.size(10.dp))
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "Autoria: ${AppBranding.AUTHOR_NAME}",
+                            text = "${strings.authorshipLabel}: ${AppBranding.AUTHOR_NAME}",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onBackground,

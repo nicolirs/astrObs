@@ -42,7 +42,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,20 +54,24 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AstroObject
 import com.example.data.GroupArticle
 import com.example.data.LiteratureReference
+import com.example.data.OrionTeamData
 import com.example.data.allowedEmailsList
+import com.example.ui.LocalAppStrings
 import com.example.ui.ResearchState
 import com.example.ui.components.AppAttributionFooter
 import com.example.ui.components.AppBranding
-import com.example.ui.components.TabAttributions
 import com.example.ui.theme.AmberSecondary
 import com.example.ui.theme.CoralWarning
 import com.example.ui.theme.CyanPrimary
 import com.example.ui.theme.EmeraldVisible
+import java.util.Locale
 
 @Composable
 fun ReferencesScreen(
     state: ResearchState,
     objects: List<AstroObject>,
+    selectedSegment: Int,
+    onSelectSegment: (Int) -> Unit,
     groupArticles: List<GroupArticle>,
     activeUserEmail: String,
     onSetActiveEmail: (String) -> Unit,
@@ -82,8 +86,9 @@ fun ReferencesScreen(
     onExportExcel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
-    var section by remember { mutableIntStateOf(0) } // 0 = Artigos do Grupo, 1 = Publicações (OpenAlex/arXiv)
+    var orionSearchQuery by remember { mutableStateOf("") }
 
     val openUrl: (String) -> Unit = { url ->
         if (url.isNotBlank()) {
@@ -103,6 +108,16 @@ fun ReferencesScreen(
         groupArticles.filter { cleanEmail in it.allowedEmailsList() }
     }
 
+    val filteredOrionMembers = remember(orionSearchQuery) {
+        val q = orionSearchQuery.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) OrionTeamData.members
+        else OrionTeamData.members.filter {
+            it.fullName.lowercase(Locale.ROOT).contains(q) ||
+                it.citedAs.lowercase(Locale.ROOT).contains(q) ||
+                it.institution.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -115,12 +130,13 @@ fun ReferencesScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "Artigos & Referências",
+                    text = strings.articlesTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "Gerencie manuscritos do grupo (Overleaf + Drive) com controle por e-mail ou busque publicações científicas.",
+                    text = if (selectedSegment == 2) strings.ackSubtitle
+                    else "Gerencie manuscritos (Overleaf + Drive), busque artigos ou conheça o Grupo ORION.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -132,218 +148,266 @@ fun ReferencesScreen(
                 modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
             ) {
                 SegmentedButton(
-                    selected = section == 0,
-                    onClick = { section = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    selected = selectedSegment == 0,
+                    onClick = { onSelectSegment(0) },
+                    shape = SegmentedButtonDefaults.itemShape(0, 3),
                     modifier = Modifier.testTag("articles_segment_group"),
                 ) {
-                    Text("Artigos do Grupo", maxLines = 1)
+                    Text(strings.segGroupArticles, maxLines = 1)
                 }
                 SegmentedButton(
-                    selected = section == 1,
-                    onClick = { section = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    selected = selectedSegment == 1,
+                    onClick = { onSelectSegment(1) },
+                    shape = SegmentedButtonDefaults.itemShape(1, 3),
                     modifier = Modifier.testTag("articles_segment_pubs"),
                 ) {
-                    Text("Publicações", maxLines = 1)
+                    Text(strings.segPublications, maxLines = 1)
+                }
+                SegmentedButton(
+                    selected = selectedSegment == 2,
+                    onClick = { onSelectSegment(2) },
+                    shape = SegmentedButtonDefaults.itemShape(2, 3),
+                    modifier = Modifier.testTag("articles_segment_orion"),
+                ) {
+                    Text(strings.segOrionTeam, maxLines = 1)
                 }
             }
         }
 
-        if (section == 0) {
-            item {
-                GroupAccessCard(
-                    activeEmail = activeUserEmail,
-                    isAdmin = isAdmin,
-                    hasAnyAccess = visibleArticles.isNotEmpty(),
-                    onApplyEmail = onSetActiveEmail,
-                )
-            }
-
-            if (isAdmin) {
+        when (selectedSegment) {
+            0 -> {
                 item {
-                    AddGroupArticleCard(onAddArticle = onAddGroupArticle)
+                    GroupAccessCard(
+                        activeEmail = activeUserEmail,
+                        isAdmin = isAdmin,
+                        hasAnyAccess = visibleArticles.isNotEmpty(),
+                        onApplyEmail = onSetActiveEmail,
+                    )
+                }
+
+                if (isAdmin) {
+                    item {
+                        AddGroupArticleCard(onAddArticle = onAddGroupArticle)
+                    }
+                }
+
+                if (visibleArticles.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = AmberSecondary, modifier = Modifier.size(34.dp))
+                                Text(
+                                    text = if (cleanEmail.isBlank()) "Informe seu e-mail para ver seus artigos" else "Nenhum artigo liberado para este e-mail",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Peça acesso para ${AppBranding.ADMIN_EMAIL} para liberar os links do Overleaf e Google Drive.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(visibleArticles, key = { it.id }) { article ->
+                        GroupArticleCard(
+                            article = article,
+                            isAdmin = isAdmin,
+                            onOpenUrl = openUrl,
+                            onUpdateLinks = { ov, dr, notes -> onUpdateGroupArticleLinks(article, ov, dr, notes) },
+                            onAddEmail = { email -> onAddEmailToArticle(article, email) },
+                            onRemoveEmail = { email -> onRemoveEmailFromArticle(article, email) },
+                            onDeleteArticle = { onDeleteGroupArticle(article) },
+                        )
+                    }
                 }
             }
 
-            if (visibleArticles.isEmpty()) {
+            1 -> {
                 item {
                     Card(
                         modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = AmberSecondary, modifier = Modifier.size(34.dp))
-                            Text(
-                                text = if (cleanEmail.isBlank()) "Informe seu e-mail para ver seus artigos" else "Nenhum artigo liberado para este e-mail",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "Peça acesso para ${AppBranding.ADMIN_EMAIL} para liberar os links do Overleaf e Google Drive.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (objects.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    objects.take(8).forEach { obj ->
+                                        FilterChip(
+                                            selected = state.targetQuery.equals(obj.nome, ignoreCase = true),
+                                            onClick = { onQueryChange(obj.nome) },
+                                            label = { Text(obj.nome) },
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                OutlinedTextField(
+                                    value = state.targetQuery,
+                                    onValueChange = onQueryChange,
+                                    placeholder = { Text("Ex: 3548 Eurybates ou 623 Chimaera") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f).testTag("refs_search_input"),
+                                )
+                                Button(
+                                    onClick = onSearchReferences,
+                                    enabled = !state.isLoadingRefs,
+                                    modifier = Modifier.height(52.dp).testTag("refs_search_button"),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    if (state.isLoadingRefs) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                    } else {
+                                        Icon(Icons.Rounded.Search, contentDescription = "Buscar artigos")
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (state.strictRefTitleMatch) "Exigir nome no título (mais preciso)" else "Buscar nome ou número no título",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Switch(
+                                    checked = state.strictRefTitleMatch,
+                                    onCheckedChange = onStrictToggle,
+                                )
+                            }
                         }
                     }
                 }
-            } else {
-                items(visibleArticles, key = { it.id }) { article ->
-                    GroupArticleCard(
-                        article = article,
-                        isAdmin = isAdmin,
-                        onOpenUrl = openUrl,
-                        onUpdateLinks = { ov, dr, notes -> onUpdateGroupArticleLinks(article, ov, dr, notes) },
-                        onAddEmail = { email -> onAddEmailToArticle(article, email) },
-                        onRemoveEmail = { email -> onRemoveEmailFromArticle(article, email) },
-                        onDeleteArticle = { onDeleteGroupArticle(article) },
-                    )
-                }
-            }
-        } else {
-            item {
-                Card(
-                    modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    shape = RoundedCornerShape(18.dp),
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (objects.isNotEmpty()) {
+
+                state.refsError?.let { err ->
+                    item {
+                        Card(
+                            modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                objects.take(8).forEach { obj ->
-                                    FilterChip(
-                                        selected = state.targetQuery.equals(obj.nome, ignoreCase = true),
-                                        onClick = { onQueryChange(obj.nome) },
-                                        label = { Text(obj.nome) },
-                                    )
-                                }
+                                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = CoralWarning)
+                                Text(err, style = MaterialTheme.typography.bodySmall, color = CoralWarning)
                             }
                         }
+                    }
+                }
 
+                if (state.references.isNotEmpty()) {
+                    item {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            OutlinedTextField(
-                                value = state.targetQuery,
-                                onValueChange = onQueryChange,
-                                placeholder = { Text("Ex: 3548 Eurybates ou 623 Chimaera") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f).testTag("refs_search_input"),
-                            )
-                            Button(
-                                onClick = onSearchReferences,
-                                enabled = !state.isLoadingRefs,
-                                modifier = Modifier.height(52.dp).testTag("refs_search_button"),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                if (state.isLoadingRefs) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                                } else {
-                                    Icon(Icons.Rounded.Search, contentDescription = "Buscar artigos")
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = if (state.strictRefTitleMatch) "Exigir nome no título (mais preciso)" else "Buscar nome ou número no título",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
+                                text = "${state.references.size} referências encontradas",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = EmeraldVisible,
                             )
-                            Switch(
-                                checked = state.strictRefTitleMatch,
-                                onCheckedChange = onStrictToggle,
-                            )
+                            OutlinedButton(
+                                onClick = onExportExcel,
+                                modifier = Modifier.height(48.dp).testTag("export_refs_excel_button"),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(6.dp))
+                                Text("Excel (.xlsx)")
+                            }
+                        }
+                    }
+
+                    items(state.references) { ref ->
+                        ReferenceCard(ref = ref, onOpenUrl = openUrl)
+                    }
+                } else if (state.hasSearchedRefs && !state.isLoadingRefs && state.refsError == null) {
+                    item {
+                        Card(
+                            modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(34.dp))
+                                Text("Nenhum artigo encontrado com esse título", style = MaterialTheme.typography.titleMedium)
+                                Text("Tente desativar o filtro estrito ou buscar apenas pelo nome em inglês.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
             }
 
-            state.refsError?.let { err ->
+            else -> {
+                item { OrionAckIntroCard() }
                 item {
-                    Card(
-                        modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = CoralWarning)
-                            Text(err, style = MaterialTheme.typography.bodySmall, color = CoralWarning)
-                        }
-                    }
+                    OrionSearchCard(
+                        query = orionSearchQuery,
+                        onQueryChange = { orionSearchQuery = it },
+                    )
                 }
-            }
-
-            if (state.references.isNotEmpty()) {
                 item {
-                    Row(
+                    Text(
+                        text = "${strings.ackMembersHeading} (${filteredOrionMembers.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = CyanPrimary,
                         modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${state.references.size} referências encontradas",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = EmeraldVisible,
-                        )
-                        OutlinedButton(
-                            onClick = onExportExcel,
-                            modifier = Modifier.height(48.dp).testTag("export_refs_excel_button"),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.size(6.dp))
-                            Text("Excel (.xlsx)")
-                        }
-                    }
+                    )
                 }
-
-                items(state.references) { ref ->
-                    ReferenceCard(ref = ref, onOpenUrl = openUrl)
+                items(filteredOrionMembers, key = { "${it.fullName}_${it.citedAs}" }) { member ->
+                    OrionMemberCard(member = member, onOpenUrl = openUrl)
                 }
-            } else if (state.hasSearchedRefs && !state.isLoadingRefs && state.refsError == null) {
                 item {
-                    Card(
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "${strings.ackPubsHeading} (${OrionTeamData.publications.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AmberSecondary,
                         modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(16.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(34.dp))
-                            Text("Nenhum artigo encontrado com esse título", style = MaterialTheme.typography.titleMedium)
-                            Text("Tente desativar o filtro estrito ou buscar apenas pelo nome em inglês.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    )
+                }
+                items(OrionTeamData.publications, key = { it.title }) { pub ->
+                    OrionPublicationCard(pub = pub)
                 }
             }
         }
 
         item {
-            AppAttributionFooter(attributionText = TabAttributions.ARTICLES)
+            AppAttributionFooter(
+                attributionText = if (selectedSegment == 2) strings.attributions.acknowledgments
+                else strings.attributions.articles
+            )
         }
     }
 }

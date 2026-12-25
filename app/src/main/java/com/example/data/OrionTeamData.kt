@@ -1,0 +1,242 @@
+package com.example.data
+
+data class OrionMember(
+    val fullName: String,
+    val citedAs: String,
+    val institution: String,
+    val lattesUrl: String?,
+    val papersCount: Int,
+)
+
+data class OrionPublication(
+    val title: String,
+    val authors: String,
+    val venue: String,
+    val year: String,
+)
+
+object OrionTeamData {
+    val members: List<OrionMember> = listOf(
+        OrionMember(
+            fullName = "André Amarante Luiz",
+            citedAs = "AMARANTE, A. / A. Amarante",
+            institution = "UNESP — Faculdade de Engenharia e Ciências (Guaratinguetá, SP)",
+            lattesUrl = "http://lattes.cnpq.br/6921252721240173",
+            papersCount = 6,
+        ),
+        OrionMember(
+            fullName = "Alessandra Ferraz da Silva Ferreira",
+            citedAs = "FERREIRA, A. / AFS Ferreira",
+            institution = "UNESP — Faculdade de Engenharia e Ciências (Guaratinguetá, SP)",
+            lattesUrl = null,
+            papersCount = 5,
+        ),
+        OrionMember(
+            fullName = "Filipe Vieira de Melo Monteiro",
+            citedAs = "MONTEIRO, F. / F. Monteiro",
+            institution = "Observatório Nacional (ON/MCTI, Rio de Janeiro, RJ)",
+            lattesUrl = null,
+            papersCount = 4,
+        ),
+        OrionMember(
+            fullName = "Caio E. S. Gomes",
+            citedAs = "GOMES, C. / C. GOMES / CES Gomes",
+            institution = "UNESP — Faculdade de Engenharia e Ciências (Guaratinguetá, SP)",
+            lattesUrl = null,
+            papersCount = 4,
+        ),
+        OrionMember(
+            fullName = "Leonardo Braga",
+            citedAs = "BRAGA, L. / L. Braga",
+            institution = "UNESP — Faculdade de Engenharia e Ciências (Guaratinguetá, SP)",
+            lattesUrl = null,
+            papersCount = 3,
+        ),
+        OrionMember(
+            fullName = "Allan Kardec de Almeida Junior",
+            citedAs = "DE ALMEIDA, A. K. / AK de Almeida",
+            institution = "Universidade dos Açores (Portugal) / INPE",
+            lattesUrl = null,
+            papersCount = 3,
+        ),
+        OrionMember(
+            fullName = "Nicoli Rocha Santos",
+            citedAs = "ROCHA, Nicoli",
+            institution = "UNESP (Guaratinguetá, SP) / IFSP Caraguatatuba",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "Antonio Fernando Bertachini de Almeida Prado",
+            citedAs = "AFBA Prado",
+            institution = "INPE — Instituto Nacional de Pesquisas Espaciais",
+            lattesUrl = "http://lattes.cnpq.br/7340081273816424",
+            papersCount = 2,
+        ),
+        OrionMember(
+            fullName = "Leonardo Barbosa Torres dos Santos",
+            citedAs = "LBT Santos",
+            institution = "INPE / Colaboração",
+            lattesUrl = null,
+            papersCount = 2,
+        ),
+        OrionMember(
+            fullName = "Eva Tresaco",
+            citedAs = "TRESACO, EVA / E. TRESACO",
+            institution = "University of Zaragoza (Espanha)",
+            lattesUrl = null,
+            papersCount = 2,
+        ),
+        OrionMember(
+            fullName = "Diogo Merguizo Sanchez",
+            citedAs = "DM Sanchez",
+            institution = "University of Oklahoma (EUA) / ex-INPE",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "Luis Ceranto",
+            citedAs = "L. Ceranto",
+            institution = "UNESP — Guaratinguetá, SP",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "Maria Martins",
+            citedAs = "M. Martins",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "José D. Gutiérrez",
+            citedAs = "GUTIÉRREZ, JOSÉ D.",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "Andreza Martin",
+            citedAs = "MARTIN, ANDREZA",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "Duncan Lyster",
+            citedAs = "LYSTER, DUNCAN",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "Gabriel Damilano",
+            citedAs = "DAMILANO, GABRIEL",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "Leonardo Barbosa",
+            citedAs = "BARBOSA, LEONARDO",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "E. V. M. Andrade",
+            citedAs = "EVM Andrade",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "A. L. S. Barros",
+            citedAs = "ALS Barros",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "K. G. F. Santos",
+            citedAs = "KGF Santos",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "G. M. Fernandes",
+            citedAs = "GM Fernandes",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "R. I. S. Bastos",
+            citedAs = "RIS Bastos",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "N. B. Lima",
+            citedAs = "NB Lima",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "H. C. B. Nascimento",
+            citedAs = "HCB Nascimento",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+        OrionMember(
+            fullName = "N. B. D. Lima",
+            citedAs = "NBD Lima",
+            institution = "A confirmar",
+            lattesUrl = null,
+            papersCount = 1,
+        ),
+    )
+
+    val publications: List<OrionPublication> = listOf(
+        OrionPublication(
+            title = "Dynamical behavior and surface features of Large Super-Fast Rotator Near-Earth Asteroid (436724) 2011 UW158",
+            authors = "GOMES, CAIO; AMARANTE, ANDRE; MONTEIRO, FILIPE; FERREIRA, ALESSANDRA; BRAGA, LEONARDO; DE ALMEIDA, A.K.; LYSTER, DUNCAN; ROCHA, Nicoli; DAMILANO, GABRIEL; BARBOSA, LEONARDO",
+            venue = "Icarus, v. 462, p. 117340",
+            year = "2027",
+        ),
+        OrionPublication(
+            title = "Planar periodic orbit families around asteroid (16) Psyche",
+            authors = "GUTIÉRREZ, JOSÉ D.; FERREIRA, ALESSANDRA; AMARANTE, ANDRE; TRESACO, EVA; MARTIN, ANDREZA",
+            venue = "Icarus, v. 459, p. 117213",
+            year = "2026",
+        ),
+        OrionPublication(
+            title = "Surface Properties, Orbital Dynamics, and Thermophysical Modeling of the Primitive Asteroid (269) Justitia",
+            authors = "L Braga, A Amarante, A Ferreira, F Monteiro, M Martins",
+            venue = "The Planetary Science Journal, 7 (2), 46",
+            year = "2026",
+        ),
+        OrionPublication(
+            title = "A generalized dipole-segment model for the gravitational field of elongated bodies",
+            authors = "AK de Almeida, AFS Ferreira, LBT Santos, F Monteiro, A Amarante, E Tresaco, DM Sanchez, C Gomes, AFBA Prado",
+            venue = "Astronomy & Astrophysics, 706, A355",
+            year = "2026",
+        ),
+        OrionPublication(
+            title = "Equilibrium Points and Stability Analysis in Binary Asteroid Systems Using a Double Mass Dipole Model",
+            authors = "AK de Almeida, LBT Santos, CES Gomes, EVM Andrade, ALS Barros, KGF Santos, GM Fernandes, F Monteiro, A Amarante, RIS Bastos, NB Lima, HCB Nascimento, NBD Lima, AFBA Prado",
+            venue = "Advances in Space Research",
+            year = "2026",
+        ),
+        OrionPublication(
+            title = "Equilibrium points and surface dynamics about comet 67P/Churyumov–Gerasimenko",
+            authors = "L Braga, A Amarante, A Ferreira, C Gomes, L Ceranto",
+            venue = "The European Physical Journal Special Topics, 1–21",
+            year = "—",
+        ),
+    )
+}

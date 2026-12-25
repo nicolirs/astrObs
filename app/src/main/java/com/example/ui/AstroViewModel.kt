@@ -103,6 +103,8 @@ data class DashboardStats(
 
 data class MainUiState(
     val activeTab: AppTab = AppTab.DASHBOARD,
+    val language: AppLanguage = AppLanguage.PT,
+    val articlesInitialSegment: Int = 0,
     val objects: List<AstroObject> = emptyList(),
     val observatories: List<Observatory> = emptyList(),
     val observations: List<Observation> = emptyList(),
@@ -123,6 +125,8 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     private val _activeTab = MutableStateFlow(AppTab.DASHBOARD)
+    private val _language = MutableStateFlow(AppLanguage.PT)
+    private val _articlesSegment = MutableStateFlow(0)
     private val _planner = MutableStateFlow(PlannerState())
     private val _research = MutableStateFlow(ResearchState())
     private val _activeUserEmail = MutableStateFlow("")
@@ -162,16 +166,22 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    private val _metaFlow = combine(_language, _articlesSegment, _activeUserEmail) { lang, seg, email ->
+        Triple(lang, seg, email)
+    }
+
     val uiState: StateFlow<MainUiState> = combine(
         _baseData,
         _research,
         groupArticles,
-        _activeUserEmail,
-    ) { base, research, articles, email ->
+        _metaFlow,
+    ) { base, research, articles, meta ->
         base.copy(
+            language = meta.first,
+            articlesInitialSegment = meta.second,
+            activeUserEmail = meta.third,
             research = research,
             groupArticles = articles,
-            activeUserEmail = email,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MainUiState())
 
@@ -183,6 +193,19 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectTab(tab: AppTab) {
         _activeTab.value = tab
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        _language.value = language
+    }
+
+    fun setArticlesSegment(segment: Int) {
+        _articlesSegment.value = segment
+    }
+
+    fun openOrionAcknowledgements() {
+        _articlesSegment.value = 2
+        _activeTab.value = AppTab.REFERENCES
     }
 
     fun planVisibilityForObject(obj: AstroObject) {

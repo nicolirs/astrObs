@@ -20,10 +20,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,15 +44,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.DashboardStats
+import com.example.ui.LocalAppStrings
 import com.example.ui.components.AppAttributionFooter
 import com.example.ui.components.DistributionDonutChart
 import com.example.ui.components.HorizontalBarChart
-import com.example.ui.components.TabAttributions
 import com.example.ui.components.VerticalYearChart
 import com.example.ui.theme.AmberSecondary
 import com.example.ui.theme.CyanPrimary
@@ -65,9 +65,11 @@ fun DashboardScreen(
     stats: DashboardStats,
     onGoToPlanner: () -> Unit,
     onGoToRegister: () -> Unit,
+    onGoToOrion: () -> Unit,
     onImportCsvClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -109,18 +111,19 @@ fun DashboardScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.app_name).uppercase(Locale.ROOT),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = strings.groupFullTitle,
+                        style = MaterialTheme.typography.labelSmall,
                         color = CyanPrimary,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 2,
                     )
                     Text(
-                        text = stringResource(R.string.hero_title),
+                        text = strings.heroTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = stringResource(R.string.hero_subtitle),
+                        text = strings.heroSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -216,6 +219,22 @@ fun DashboardScreen(
             }
         }
 
+        item {
+            OutlinedButton(
+                onClick = onGoToOrion,
+                modifier = Modifier
+                    .widthIn(max = 840.dp)
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("dashboard_orion_ack_button"),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text("${strings.ackTitle}", maxLines = 1)
+            }
+        }
+
         // Charts or Empty State Guidance
         if (stats.totalObservations == 0) {
             item {
@@ -292,7 +311,7 @@ fun DashboardScreen(
         }
 
         item {
-            AppAttributionFooter(attributionText = TabAttributions.DASHBOARD)
+            AppAttributionFooter(attributionText = strings.attributions.dashboard)
         }
     }
 }

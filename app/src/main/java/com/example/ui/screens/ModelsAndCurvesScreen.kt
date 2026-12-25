@@ -39,8 +39,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.LocalAppStrings
 import com.example.ui.components.AppAttributionFooter
-import com.example.ui.components.TabAttributions
 import com.example.ui.theme.AmberSecondary
 import com.example.ui.theme.CyanPrimary
 import com.example.ui.theme.EmeraldVisible
@@ -50,6 +50,7 @@ import com.example.ui.theme.VioletAccent
 fun ModelsAndCurvesScreen(
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val openUrl: (String) -> Unit = { url ->
         runCatching {
@@ -69,7 +70,7 @@ fun ModelsAndCurvesScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "DAMIT & ALCDEF — Links",
+                    text = strings.linksTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
@@ -172,7 +173,7 @@ fun ModelsAndCurvesScreen(
         }
 
         item {
-            AppAttributionFooter(attributionText = TabAttributions.LINKS)
+            AppAttributionFooter(attributionText = strings.attributions.links)
         }
     }
 }

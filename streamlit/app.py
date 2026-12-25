@@ -28,6 +28,13 @@ import streamlit as st
 from astroplan import FixedTarget, Observer
 from astropy.coordinates import AltAz, EarthLocation, SkyCoord, get_sun
 from astropy.time import Time
+from orion_i18n import (
+    GROUP_FULL_TITLE,
+    I18N,
+    LANG_OPTIONS,
+    ORION_MEMBERS,
+    ORION_PUBLICATIONS,
+)
 
 # ==============================================================================
 # CONFIGURAÇÕES GERAIS E AUTORIA
@@ -647,17 +654,18 @@ def _image_to_base64(path: Path) -> str:
     return base64.b64encode(path.read_bytes()).decode("ascii")
 
 
-def render_branding_header() -> None:
-    """Exibe cabeçalho escuro com ambos os logos remasterizados e autoria de Nicoli Rocha."""
+def render_branding_header(lang: str) -> None:
+    """Exibe cabeçalho escuro com ambos os logos remasterizados, nome completo do Grupo ORION e autoria."""
+    tr = I18N.get(lang, I18N["pt"])
     orion_b64 = _image_to_base64(LOGO_ORION_PATH)
     nr_b64 = _image_to_base64(LOGO_NR_PATH)
     orion_img = (
         f'<img src="data:image/png;base64,{orion_b64}" alt="Logo ORION" '
-        'style="width:68px;height:68px;border-radius:50%;border:1px solid rgba(56,189,248,0.45);object-fit:contain;" />'
+        'style="width:70px;height:70px;border-radius:50%;border:1px solid rgba(56,189,248,0.45);object-fit:contain;" />'
         if orion_b64 else ""
     )
     nr_img = (
-        f'<div style="width:68px;height:68px;border-radius:14px;background:#0A0F1E;'
+        f'<div style="width:70px;height:70px;border-radius:14px;background:#0A0F1E;'
         'border:1px solid rgba(148,163,184,0.35);display:flex;align-items:center;justify-content:center;padding:4px;">'
         f'<img src="data:image/png;base64,{nr_b64}" alt="Monograma NR" '
         'style="width:58px;height:58px;object-fit:contain;" /></div>'
@@ -667,16 +675,16 @@ def render_branding_header() -> None:
         f"""
         <div style="background:linear-gradient(90deg,#0A0F1E 0%,#111B33 50%,#0A0F1E 100%);
                     border:1px solid rgba(56,189,248,0.28);border-radius:18px;
-                    padding:14px 20px;margin-bottom:14px;
+                    padding:14px 20px;margin-bottom:10px;
                     display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-            <div style="display:flex;align-items:center;gap:14px;">
+            <div style="display:flex;align-items:center;gap:14px;flex:1;min-width:260px;">
                 {orion_img}
                 <div>
-                    <div style="color:#F8FAFC;font-size:1.35rem;font-weight:700;letter-spacing:-0.01em;">
-                        AstroPlan — Observações Astronômicas &amp; Visibilidade
+                    <div style="color:#F8FAFC;font-size:1.18rem;font-weight:700;line-height:1.25;">
+                        {GROUP_FULL_TITLE}
                     </div>
-                    <div style="color:#38BDF8;font-size:0.9rem;font-weight:500;">
-                        Autoria: {AUTHOR_NAME} &nbsp;•&nbsp;
+                    <div style="color:#38BDF8;font-size:0.88rem;font-weight:500;margin-top:4px;">
+                        AstroPlan &nbsp;•&nbsp; {tr['authorship']}: {AUTHOR_NAME} &nbsp;•&nbsp;
                         <a href="mailto:{AUTHOR_EMAIL}" style="color:#7DD3FC;text-decoration:none;">{AUTHOR_EMAIL}</a>
                     </div>
                 </div>
@@ -688,49 +696,15 @@ def render_branding_header() -> None:
     )
 
 
-TAB_ATTRIBUTIONS = {
-    "dashboard": (
-        "Observation logs and target catalog curated by Nicoli Rocha (Observacoes_Astro.xlsx).<br/>"
-        "Visual summaries and session aggregations generated locally from the group's database.<br/>"
-        "Platform developed for observational campaigns of minor bodies (OPD, Goytacazes, OASI)."
-    ),
-    "catalog": (
-        "Object catalog, observatory coordinates, and session logs sourced from Observacoes_Astro.xlsx.<br/>"
-        "Optional orbital reference metadata cross-checked via the MPC (Minor Planet Center) and JPL SBDB.<br/>"
-        "Auxiliary summary columns (U–W / Unnamed) are filtered out automatically on import."
-    ),
-    "planner": (
-        "Orbital elements and ephemerides provided by the NASA/JPL Small-Body Database (SBDB) and Horizons System.<br/>"
-        "Sidereal time and horizontal coordinate transformations computed with Astropy &amp; Astroplan, "
-        "based on algorithms presented in &ldquo;Astronomical Algorithms&rdquo; by Jean Meeus.<br/>"
-        "Atmospheric airmass estimated relative to zenith optical depth."
-    ),
-    "register": (
-        "Database records structured for Observacoes_Astro.xlsx and Google Sheets (st-gsheets-connection).<br/>"
-        "Coordinate validation follows equatorial sexagesimal notation (RA/Dec, ICRS/J2000) as described by Jean Meeus.<br/>"
-        "Auxiliary summary columns (U–W / Unnamed) are safely ignored during import."
-    ),
-    "links": (
-        "3D asteroid shape models and spin states provided by DAMIT (Database of Asteroid Models from Inversion Techniques, Charles University).<br/>"
-        "Lightcurve photometry records archived by ALCDEF (Asteroid Lightcurve Data Exchange Format).<br/>"
-        "Orbital elements provided by the MPC (Minor Planet Center). "
-        "UCAC4 and Gaia star catalogs available via VizieR as provided by the Strasbourg astronomical Data Center."
-    ),
-    "group_articles": (
-        "Collaborative manuscript links (Overleaf &amp; Google Drive) managed exclusively by "
-        f"{ADMIN_EMAIL}.<br/>"
-        "Access control list stored in group_articles.json; enable Streamlit OIDC (st.login / st.user.email) "
-        "for server-verified Google authentication in public deployments."
-    ),
-    "references": (
-        "Published literature metadata retrieved from OpenAlex and arXiv APIs (title-matching query).<br/>"
-        "Always verify DOIs, authors, journal metadata, and dataset versions prior to citation."
-    ),
-}
-
-
 def render_footer(attribution_key: str) -> None:
-    """Rodapé obrigatório em todas as abas com atribuição acadêmica, ambos os logos e autoria."""
+    """Rodapé obrigatório em todas as abas com notas traduzidas, fonte ativa, logos e autoria."""
+    lang = st.session_state.get("app_lang", "pt")
+    tr = I18N.get(lang, I18N["pt"])
+    attr_map: Dict[str, str] = tr["attributions"]  # type: ignore[assignment]
+    attr_html = attr_map.get(attribution_key, "")
+    fonte_atual = st.session_state.get("active_data_source", "Excel (Observacoes_Astro.xlsx)")
+    source_html = str(tr["source_line_html"]).format(source=fonte_atual)
+
     orion_b64 = _image_to_base64(LOGO_ORION_PATH)
     nr_b64 = _image_to_base64(LOGO_NR_PATH)
     orion_img = (
@@ -745,19 +719,21 @@ def render_footer(attribution_key: str) -> None:
         'style="width:34px;height:34px;object-fit:contain;" /></div>'
         if nr_b64 else ""
     )
-    attr_html = TAB_ATTRIBUTIONS.get(attribution_key, "")
     st.markdown(
         f"""
         <div style="margin-top:26px;background:#0A0F1E;border:1px solid rgba(148,163,184,0.28);
                     border-radius:16px;padding:14px 18px;text-align:center;">
-            <div style="color:#CBD5E1;font-size:0.8rem;line-height:1.45;margin-bottom:10px;">
+            <div style="color:#CBD5E1;font-size:0.8rem;line-height:1.5;margin-bottom:8px;">
                 {attr_html}
+            </div>
+            <div style="color:#7DD3FC;font-size:0.78rem;margin-bottom:10px;">
+                {source_html}
             </div>
             <div style="border-top:1px solid rgba(148,163,184,0.2);padding-top:10px;
                         display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;">
                 {orion_img}
                 <div style="color:#F8FAFC;font-size:0.85rem;">
-                    <strong>{AUTHOR_NAME}</strong> &nbsp;•&nbsp;
+                    {tr['authorship']}: <strong>{AUTHOR_NAME}</strong> &nbsp;•&nbsp;
                     <a href="mailto:{AUTHOR_EMAIL}" style="color:#38BDF8;text-decoration:none;">{AUTHOR_EMAIL}</a>
                 </div>
                 {nr_img}
@@ -916,24 +892,35 @@ def search_references_by_title(raw_query: str, strict_name: bool = True) -> Tupl
 
 
 # ==============================================================================
-# INTERFACE PRINCIPAL (7 ABAS)
+# INTERFACE PRINCIPAL (8 ABAS + SELETOR DE IDIOMA PT / EN / ES NO CANTO SUPERIOR DIREITO)
 # ==============================================================================
 objetos_df, observatorios_df, observacoes_df, fonte_dados = load_data()
+st.session_state["active_data_source"] = fonte_dados
 
-render_branding_header()
-st.caption(f"Fonte ativa: **{fonte_dados}** • Colunas auxiliares U/V/W ignoradas automaticamente na leitura.")
+if "app_lang" not in st.session_state:
+    st.session_state["app_lang"] = "pt"
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
-    [
-        "📊 Painel & Resumo",
-        "📚 Catálogo & Histórico",
-        "🌌 Planejador de Visibilidade",
-        "➕ Novos Cadastros",
-        "🔗 DAMIT & ALCDEF",
-        "🤝 Artigos do Grupo",
-        "📄 Referências",
-    ]
-)
+# Seletor de idioma no canto superior direito (Português como versão oficial)
+_hdr_spacer, _hdr_lang = st.columns([5, 1.4])
+with _hdr_lang:
+    selected_lang = st.selectbox(
+        "Idioma / Language / Idioma",
+        options=list(LANG_OPTIONS.keys()),
+        index=list(LANG_OPTIONS.keys()).index(st.session_state["app_lang"]),
+        format_func=lambda k: LANG_OPTIONS[k],
+        key="app_lang_select",
+        label_visibility="collapsed",
+    )
+    if selected_lang != st.session_state["app_lang"]:
+        st.session_state["app_lang"] = selected_lang
+        st.rerun()
+
+active_lang = st.session_state["app_lang"]
+tr = I18N.get(active_lang, I18N["pt"])
+
+render_branding_header(active_lang)
+
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs(tr["tabs"])  # type: ignore[arg-type]
 
 # ------------------------------------------------------------------------------
 # ABA 1: PAINEL & RESUMO
@@ -1706,5 +1693,52 @@ with tab7:
             st.info("Nenhum artigo encontrado com esse título. Tente desmarcar o filtro estrito acima.")
 
     render_footer("references")
+
+# ------------------------------------------------------------------------------
+# ABA 8: AGRADECIMENTOS & GRUPO ORION
+# ------------------------------------------------------------------------------
+with tab8:
+    st.subheader(str(tr["ack_title"]))
+    st.caption(str(tr["ack_subtitle"]))
+    st.info(str(tr["ack_body"]))
+    st.warning(str(tr["ack_pending_note"]))
+
+    orion_filter = st.text_input(str(tr["ack_search"]), key="orion_member_filter")
+    members_rows = []
+    q_low = orion_filter.strip().lower()
+    for m in ORION_MEMBERS:
+        if q_low and q_low not in f"{m['nome']} {m['citacao']} {m['instituicao']}".lower():
+            continue
+        lattes_val = str(m["lattes"]).strip()
+        members_rows.append(
+            {
+                str(tr["ack_col_name"]): m["nome"],
+                str(tr["ack_col_cited"]): m["citacao"],
+                str(tr["ack_col_lattes"]): lattes_val if lattes_val else str(tr["ack_lattes_pending"]),
+                str(tr["ack_col_inst"]): m["instituicao"],
+                str(tr["ack_col_pubs"]): m["pubs"],
+            }
+        )
+
+    st.markdown(f"### {tr['ack_members_heading']} ({len(members_rows)})")
+    if members_rows:
+        df_members = pd.DataFrame(members_rows)
+        st.dataframe(
+            df_members,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                str(tr["ack_col_lattes"]): st.column_config.LinkColumn(str(tr["ack_col_lattes"])),
+            },
+        )
+    else:
+        st.info("Nenhum membro encontrado para esse filtro.")
+
+    st.divider()
+    st.markdown(f"### {tr['ack_pubs_heading']} ({len(ORION_PUBLICATIONS)})")
+    st.dataframe(pd.DataFrame(ORION_PUBLICATIONS), use_container_width=True, hide_index=True)
+
+    render_footer("acknowledgments")
+
 
 

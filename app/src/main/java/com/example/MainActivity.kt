@@ -40,6 +40,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.AppTab
 import com.example.ui.AstroViewModel
+import com.example.ui.LocalAppLanguage
+import com.example.ui.LocalAppStrings
 import com.example.ui.components.AppBrandingHeader
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.DashboardScreen
@@ -63,6 +66,7 @@ import com.example.ui.screens.ModelsAndCurvesScreen
 import com.example.ui.screens.PlannerScreen
 import com.example.ui.screens.ReferencesScreen
 import com.example.ui.screens.RegisterScreen
+import com.example.ui.stringsFor
 import com.example.ui.theme.AstroPlanTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -190,130 +194,153 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
         createExcelLauncher.launch(filename)
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp
+    val strings = remember(state.language) { stringsFor(state.language) }
+    val registerTabLabel = stringResource(R.string.tab_register)
+    val localizedNavLabel: (AppTab) -> String = { tab ->
+        when (tab) {
+            AppTab.DASHBOARD -> strings.tabDashboard
+            AppTab.CATALOG -> strings.tabCatalog
+            AppTab.PLANNER -> strings.tabPlanner
+            AppTab.MODELS -> strings.tabLinks
+            AppTab.REFERENCES -> strings.tabArticles
+            AppTab.REGISTER -> registerTabLabel
+        }
+    }
 
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                if (!useRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        windowInsets = WindowInsets.navigationBars,
-                    ) {
-                        destinations.forEach { dest ->
-                            val selected = state.activeTab == dest.tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { vm.selectTab(dest.tab) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.iconSelected else dest.iconUnselected,
-                                        contentDescription = stringResource(dest.labelRes),
-                                    )
-                                },
-                                label = { Text(stringResource(dest.labelRes), maxLines = 1) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                ),
-                                modifier = Modifier.testTag(dest.testTag),
-                            )
+    CompositionLocalProvider(
+        LocalAppLanguage provides state.language,
+        LocalAppStrings provides strings,
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 600.dp
+
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                bottomBar = {
+                    if (!useRail) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            windowInsets = WindowInsets.navigationBars,
+                        ) {
+                            destinations.forEach { dest ->
+                                val selected = state.activeTab == dest.tab
+                                val label = localizedNavLabel(dest.tab)
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { vm.selectTab(dest.tab) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.iconSelected else dest.iconUnselected,
+                                            contentDescription = label,
+                                        )
+                                    },
+                                    label = { Text(label, maxLines = 1) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    ),
+                                    modifier = Modifier.testTag(dest.testTag),
+                                )
+                            }
                         }
                     }
-                }
-            },
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
-                    ) {
-                        destinations.forEach { dest ->
-                            val selected = state.activeTab == dest.tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { vm.selectTab(dest.tab) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.iconSelected else dest.iconUnselected,
-                                        contentDescription = stringResource(dest.labelRes),
-                                    )
-                                },
-                                label = { Text(stringResource(dest.labelRes), maxLines = 1) },
-                                modifier = Modifier.testTag(dest.testTag),
-                            )
+                },
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (useRail) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                        ) {
+                            destinations.forEach { dest ->
+                                val selected = state.activeTab == dest.tab
+                                val label = localizedNavLabel(dest.tab)
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { vm.selectTab(dest.tab) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.iconSelected else dest.iconUnselected,
+                                            contentDescription = label,
+                                        )
+                                    },
+                                    label = { Text(label, maxLines = 1) },
+                                    modifier = Modifier.testTag(dest.testTag),
+                                )
+                            }
                         }
                     }
-                }
 
-                Column(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    // Persistent top branding header with both logos and authorship
-                    AppBrandingHeader()
+                    Column(modifier = Modifier.weight(1f).fillMaxSize()) {
+                        // Persistent top branding header with both logos, full ORION title, authorship, and PT/EN/ES switcher
+                        AppBrandingHeader(onSelectLanguage = vm::setLanguage)
 
-                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                        when (state.activeTab) {
-                            AppTab.DASHBOARD -> DashboardScreen(
-                                stats = state.stats,
-                                onGoToPlanner = { vm.selectTab(AppTab.PLANNER) },
-                                onGoToRegister = { vm.selectTab(AppTab.REGISTER) },
-                                onImportCsvClick = { triggerImport(CsvImportTarget.OBSERVATIONS) },
-                            )
-                            AppTab.CATALOG -> CatalogScreen(
-                                objects = state.objects,
-                                observatories = state.observatories,
-                                observations = state.observations,
-                                onPlanObject = { vm.planVisibilityForObject(it) },
-                                onDeleteObservation = { vm.deleteObservation(it) },
-                            )
-                            AppTab.PLANNER -> PlannerScreen(
-                                state = state.planner,
-                                objects = state.objects,
-                                observatories = state.observatories,
-                                onUpdatePlanner = vm::updatePlanner,
-                                onCalculate = vm::calculateVisibility,
-                                onSelectChartObservatory = vm::selectChartObservatory,
-                                onSearchSbdb = { vm.searchSbdb() },
-                                onFetchHorizons = vm::fetchHorizonsForSbdb,
-                                onSaveSbdbToCatalog = vm::saveSbdbToCatalog,
-                                onExportExcel = { triggerExcelExport(ExcelExportTarget.VISIBILITY, "visibilidade_astroplan.xlsx") },
-                            )
-                            AppTab.MODELS -> ModelsAndCurvesScreen()
-                            AppTab.REFERENCES -> ReferencesScreen(
-                                state = state.research,
-                                objects = state.objects,
-                                groupArticles = state.groupArticles,
-                                activeUserEmail = state.activeUserEmail,
-                                onSetActiveEmail = vm::setActiveUserEmail,
-                                onAddGroupArticle = vm::addGroupArticle,
-                                onUpdateGroupArticleLinks = vm::updateGroupArticleLinks,
-                                onAddEmailToArticle = vm::addEmailToArticle,
-                                onRemoveEmailFromArticle = vm::removeEmailFromArticle,
-                                onDeleteGroupArticle = vm::deleteGroupArticle,
-                                onQueryChange = vm::updateResearchQuery,
-                                onStrictToggle = vm::updateStrictRefTitleMatch,
-                                onSearchReferences = vm::searchReferences,
-                                onExportExcel = { triggerExcelExport(ExcelExportTarget.REFERENCES, "referencias_artigos.xlsx") },
-                            )
-                            AppTab.REGISTER -> RegisterScreen(
-                                objects = state.objects,
-                                observatories = state.observatories,
-                                onAddObject = vm::addObject,
-                                onAddObservatory = vm::addObservatory,
-                                onAddObservation = vm::addObservation,
-                                onImportObjectsCsv = { triggerImport(CsvImportTarget.OBJECTS) },
-                                onImportObservatoriesCsv = { triggerImport(CsvImportTarget.OBSERVATORIES) },
-                                onImportObservationsCsv = { triggerImport(CsvImportTarget.OBSERVATIONS) },
-                                onExportObservationsCsv = { createCsvLauncher.launch("observacoes_astroplan.csv") },
-                            )
+                        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                            when (state.activeTab) {
+                                AppTab.DASHBOARD -> DashboardScreen(
+                                    stats = state.stats,
+                                    onGoToPlanner = { vm.selectTab(AppTab.PLANNER) },
+                                    onGoToRegister = { vm.selectTab(AppTab.REGISTER) },
+                                    onGoToOrion = { vm.openOrionAcknowledgements() },
+                                    onImportCsvClick = { triggerImport(CsvImportTarget.OBSERVATIONS) },
+                                )
+                                AppTab.CATALOG -> CatalogScreen(
+                                    objects = state.objects,
+                                    observatories = state.observatories,
+                                    observations = state.observations,
+                                    onPlanObject = { vm.planVisibilityForObject(it) },
+                                    onDeleteObservation = { vm.deleteObservation(it) },
+                                )
+                                AppTab.PLANNER -> PlannerScreen(
+                                    state = state.planner,
+                                    objects = state.objects,
+                                    observatories = state.observatories,
+                                    onUpdatePlanner = vm::updatePlanner,
+                                    onCalculate = vm::calculateVisibility,
+                                    onSelectChartObservatory = vm::selectChartObservatory,
+                                    onSearchSbdb = { vm.searchSbdb() },
+                                    onFetchHorizons = vm::fetchHorizonsForSbdb,
+                                    onSaveSbdbToCatalog = vm::saveSbdbToCatalog,
+                                    onExportExcel = { triggerExcelExport(ExcelExportTarget.VISIBILITY, "visibilidade_astroplan.xlsx") },
+                                )
+                                AppTab.MODELS -> ModelsAndCurvesScreen()
+                                AppTab.REFERENCES -> ReferencesScreen(
+                                    state = state.research,
+                                    objects = state.objects,
+                                    selectedSegment = state.articlesInitialSegment,
+                                    onSelectSegment = vm::setArticlesSegment,
+                                    groupArticles = state.groupArticles,
+                                    activeUserEmail = state.activeUserEmail,
+                                    onSetActiveEmail = vm::setActiveUserEmail,
+                                    onAddGroupArticle = vm::addGroupArticle,
+                                    onUpdateGroupArticleLinks = vm::updateGroupArticleLinks,
+                                    onAddEmailToArticle = vm::addEmailToArticle,
+                                    onRemoveEmailFromArticle = vm::removeEmailFromArticle,
+                                    onDeleteGroupArticle = vm::deleteGroupArticle,
+                                    onQueryChange = vm::updateResearchQuery,
+                                    onStrictToggle = vm::updateStrictRefTitleMatch,
+                                    onSearchReferences = vm::searchReferences,
+                                    onExportExcel = { triggerExcelExport(ExcelExportTarget.REFERENCES, "referencias_artigos.xlsx") },
+                                )
+                                AppTab.REGISTER -> RegisterScreen(
+                                    objects = state.objects,
+                                    observatories = state.observatories,
+                                    onAddObject = vm::addObject,
+                                    onAddObservatory = vm::addObservatory,
+                                    onAddObservation = vm::addObservation,
+                                    onImportObjectsCsv = { triggerImport(CsvImportTarget.OBJECTS) },
+                                    onImportObservatoriesCsv = { triggerImport(CsvImportTarget.OBSERVATORIES) },
+                                    onImportObservationsCsv = { triggerImport(CsvImportTarget.OBSERVATIONS) },
+                                    onExportObservationsCsv = { createCsvLauncher.launch("observacoes_astroplan.csv") },
+                                )
+                            }
                         }
                     }
                 }

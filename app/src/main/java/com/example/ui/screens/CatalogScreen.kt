@@ -59,8 +59,8 @@ import com.example.data.AstroObject
 import com.example.data.Observation
 import com.example.data.Observatory
 import com.example.data.orNotInformed
+import com.example.ui.LocalAppStrings
 import com.example.ui.components.AppAttributionFooter
-import com.example.ui.components.TabAttributions
 import com.example.ui.theme.AmberSecondary
 import com.example.ui.theme.CyanPrimary
 import com.example.ui.theme.EmeraldVisible
@@ -76,6 +76,7 @@ fun CatalogScreen(
     onDeleteObservation: (Observation) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
     var selectedSection by remember { mutableIntStateOf(0) } // 0 = Objetos, 1 = Observações, 2 = Observatórios
     var searchQuery by remember { mutableStateOf("") }
     var filterObsSite by remember { mutableStateOf<String?>(null) }
@@ -140,7 +141,7 @@ fun CatalogScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Catálogo & Histórico",
+                text = strings.catalogTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
@@ -278,7 +279,7 @@ fun CatalogScreen(
             }
 
             item {
-                AppAttributionFooter(attributionText = TabAttributions.CATALOG)
+                AppAttributionFooter(attributionText = strings.attributions.catalog)
             }
         }
     }

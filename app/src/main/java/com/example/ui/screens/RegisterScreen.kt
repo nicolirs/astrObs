@@ -44,8 +44,8 @@ import androidx.compose.ui.unit.dp
 import com.example.astronomy.DateYmd
 import com.example.data.AstroObject
 import com.example.data.Observatory
+import com.example.ui.LocalAppStrings
 import com.example.ui.components.AppAttributionFooter
-import com.example.ui.components.TabAttributions
 import com.example.ui.theme.CyanPrimary
 
 @Composable
@@ -73,6 +73,7 @@ fun RegisterScreen(
     onExportObservationsCsv: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
     var formTab by remember { mutableIntStateOf(0) } // 0=Observação, 1=Objeto, 2=Observatório
 
     // Observation form fields
@@ -315,7 +316,7 @@ fun RegisterScreen(
         }
 
         item {
-            AppAttributionFooter(attributionText = TabAttributions.REGISTER)
+            AppAttributionFooter(attributionText = strings.attributions.register)
         }
     }
 }
