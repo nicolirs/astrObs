@@ -19,15 +19,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.MenuBook
-import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -51,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,10 +56,16 @@ import com.example.ui.AppTab
 import com.example.ui.AstroViewModel
 import com.example.ui.LocalAppLanguage
 import com.example.ui.LocalAppStrings
+import com.example.ui.OrionSubTab
 import com.example.ui.components.AppBrandingHeader
+import com.example.ui.screens.AsteroidsScreen
 import com.example.ui.screens.CatalogScreen
+import com.example.ui.screens.CometsScreen
 import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ModelsAndCurvesScreen
+import com.example.ui.screens.OrionTeamScreen
+import com.example.ui.screens.OrionWorkspaceScreen
 import com.example.ui.screens.PlannerScreen
 import com.example.ui.screens.ReferencesScreen
 import com.example.ui.screens.RegisterScreen
@@ -97,18 +100,16 @@ private enum class ExcelExportTarget {
 
 private data class NavDestination(
     val tab: AppTab,
-    val labelRes: Int,
     val iconSelected: ImageVector,
     val iconUnselected: ImageVector,
     val testTag: String,
 )
 
 private val destinations = listOf(
-    NavDestination(AppTab.DASHBOARD, R.string.tab_dashboard, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "nav_dashboard"),
-    NavDestination(AppTab.CATALOG, R.string.tab_catalog, Icons.Rounded.TableChart, Icons.Outlined.TableChart, "nav_catalog"),
-    NavDestination(AppTab.PLANNER, R.string.tab_planner, Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_planner"),
-    NavDestination(AppTab.MODELS, R.string.tab_models, Icons.Rounded.Link, Icons.Outlined.Link, "nav_models"),
-    NavDestination(AppTab.REFERENCES, R.string.tab_references, Icons.Rounded.MenuBook, Icons.Outlined.MenuBook, "nav_references"),
+    NavDestination(AppTab.HOME, Icons.Rounded.Home, Icons.Outlined.Home, "nav_home"),
+    NavDestination(AppTab.COMETS, Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_comets"),
+    NavDestination(AppTab.ASTEROIDS, Icons.Rounded.Public, Icons.Outlined.Public, "nav_asteroids"),
+    NavDestination(AppTab.ORION, Icons.Rounded.Groups, Icons.Outlined.Groups, "nav_orion"),
 )
 
 @Composable
@@ -126,9 +127,9 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
         }
     }
 
-    // Back handler returns secondary tabs (including Register) to Dashboard
-    BackHandler(enabled = state.activeTab != AppTab.DASHBOARD) {
-        vm.selectTab(AppTab.DASHBOARD)
+    // Back handler returns secondary tabs to Home
+    BackHandler(enabled = state.activeTab != AppTab.HOME) {
+        vm.selectTab(AppTab.HOME)
     }
 
     // Zero-permission SAF document pickers for CSV import/export
@@ -195,15 +196,12 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
     }
 
     val strings = remember(state.language) { stringsFor(state.language) }
-    val registerTabLabel = stringResource(R.string.tab_register)
     val localizedNavLabel: (AppTab) -> String = { tab ->
         when (tab) {
-            AppTab.DASHBOARD -> strings.tabDashboard
-            AppTab.CATALOG -> strings.tabCatalog
-            AppTab.PLANNER -> strings.tabPlanner
-            AppTab.MODELS -> strings.tabLinks
-            AppTab.REFERENCES -> strings.tabArticles
-            AppTab.REGISTER -> registerTabLabel
+            AppTab.HOME -> strings.navHome
+            AppTab.COMETS -> strings.navComets
+            AppTab.ASTEROIDS -> strings.navAsteroids
+            AppTab.ORION -> strings.navOrion
         }
     }
 
@@ -284,62 +282,82 @@ fun AstroPlanApp(vm: AstroViewModel = viewModel()) {
 
                         Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                             when (state.activeTab) {
-                                AppTab.DASHBOARD -> DashboardScreen(
-                                    stats = state.stats,
-                                    onGoToPlanner = { vm.selectTab(AppTab.PLANNER) },
-                                    onGoToRegister = { vm.selectTab(AppTab.REGISTER) },
-                                    onGoToOrion = { vm.openOrionAcknowledgements() },
-                                    onImportCsvClick = { triggerImport(CsvImportTarget.OBSERVATIONS) },
+                                AppTab.HOME -> HomeScreen(
+                                    onGoToComets = { vm.selectTab(AppTab.COMETS) },
+                                    onGoToAsteroids = { vm.selectTab(AppTab.ASTEROIDS) },
+                                    onGoToOrion = { vm.selectTab(AppTab.ORION) },
                                 )
-                                AppTab.CATALOG -> CatalogScreen(
+                                AppTab.COMETS -> CometsScreen(
                                     objects = state.objects,
-                                    observatories = state.observatories,
                                     observations = state.observations,
-                                    onPlanObject = { vm.planVisibilityForObject(it) },
-                                    onDeleteObservation = { vm.deleteObservation(it) },
                                 )
-                                AppTab.PLANNER -> PlannerScreen(
-                                    state = state.planner,
+                                AppTab.ASTEROIDS -> AsteroidsScreen(
                                     objects = state.objects,
-                                    observatories = state.observatories,
-                                    onUpdatePlanner = vm::updatePlanner,
-                                    onCalculate = vm::calculateVisibility,
-                                    onSelectChartObservatory = vm::selectChartObservatory,
-                                    onSearchSbdb = { vm.searchSbdb() },
-                                    onFetchHorizons = vm::fetchHorizonsForSbdb,
-                                    onSaveSbdbToCatalog = vm::saveSbdbToCatalog,
-                                    onExportExcel = { triggerExcelExport(ExcelExportTarget.VISIBILITY, "visibilidade_astroplan.xlsx") },
                                 )
-                                AppTab.MODELS -> ModelsAndCurvesScreen()
-                                AppTab.REFERENCES -> ReferencesScreen(
-                                    state = state.research,
-                                    objects = state.objects,
-                                    selectedSegment = state.articlesInitialSegment,
-                                    onSelectSegment = vm::setArticlesSegment,
-                                    groupArticles = state.groupArticles,
-                                    activeUserEmail = state.activeUserEmail,
-                                    onSetActiveEmail = vm::setActiveUserEmail,
-                                    onAddGroupArticle = vm::addGroupArticle,
-                                    onUpdateGroupArticleLinks = vm::updateGroupArticleLinks,
-                                    onAddEmailToArticle = vm::addEmailToArticle,
-                                    onRemoveEmailFromArticle = vm::removeEmailFromArticle,
-                                    onDeleteGroupArticle = vm::deleteGroupArticle,
-                                    onQueryChange = vm::updateResearchQuery,
-                                    onStrictToggle = vm::updateStrictRefTitleMatch,
-                                    onSearchReferences = vm::searchReferences,
-                                    onExportExcel = { triggerExcelExport(ExcelExportTarget.REFERENCES, "referencias_artigos.xlsx") },
-                                )
-                                AppTab.REGISTER -> RegisterScreen(
-                                    objects = state.objects,
-                                    observatories = state.observatories,
-                                    onAddObject = vm::addObject,
-                                    onAddObservatory = vm::addObservatory,
-                                    onAddObservation = vm::addObservation,
-                                    onImportObjectsCsv = { triggerImport(CsvImportTarget.OBJECTS) },
-                                    onImportObservatoriesCsv = { triggerImport(CsvImportTarget.OBSERVATORIES) },
-                                    onImportObservationsCsv = { triggerImport(CsvImportTarget.OBSERVATIONS) },
-                                    onExportObservationsCsv = { createCsvLauncher.launch("observacoes_astroplan.csv") },
-                                )
+                                AppTab.ORION -> OrionWorkspaceScreen(
+                                    activeSubTab = state.activeOrionSubTab,
+                                    onSelectSubTab = vm::selectOrionSubTab,
+                                ) { subTab ->
+                                    when (subTab) {
+                                        OrionSubTab.DASHBOARD -> DashboardScreen(
+                                            stats = state.stats,
+                                            onGoToPlanner = { vm.selectOrionSubTab(OrionSubTab.PLANNER) },
+                                            onGoToRegister = { vm.selectOrionSubTab(OrionSubTab.REGISTER) },
+                                            onGoToOrion = { vm.selectOrionSubTab(OrionSubTab.TEAM) },
+                                            onImportCsvClick = { triggerImport(CsvImportTarget.OBSERVATIONS) },
+                                        )
+                                        OrionSubTab.CATALOG -> CatalogScreen(
+                                            objects = state.objects,
+                                            observatories = state.observatories,
+                                            observations = state.observations,
+                                            onPlanObject = { vm.planVisibilityForObject(it) },
+                                            onDeleteObservation = { vm.deleteObservation(it) },
+                                        )
+                                        OrionSubTab.PLANNER -> PlannerScreen(
+                                            state = state.planner,
+                                            objects = state.objects,
+                                            observatories = state.observatories,
+                                            onUpdatePlanner = vm::updatePlanner,
+                                            onCalculate = vm::calculateVisibility,
+                                            onSelectChartObservatory = vm::selectChartObservatory,
+                                            onSearchSbdb = { vm.searchSbdb() },
+                                            onFetchHorizons = vm::fetchHorizonsForSbdb,
+                                            onSaveSbdbToCatalog = vm::saveSbdbToCatalog,
+                                            onExportExcel = { triggerExcelExport(ExcelExportTarget.VISIBILITY, "visibilidade_astroplan.xlsx") },
+                                        )
+                                        OrionSubTab.MODELS -> ModelsAndCurvesScreen()
+                                        OrionSubTab.REFERENCES -> ReferencesScreen(
+                                            state = state.research,
+                                            objects = state.objects,
+                                            selectedSegment = state.articlesInitialSegment,
+                                            onSelectSegment = vm::setArticlesSegment,
+                                            groupArticles = state.groupArticles,
+                                            activeUserEmail = state.activeUserEmail,
+                                            onSetActiveEmail = vm::setActiveUserEmail,
+                                            onAddGroupArticle = vm::addGroupArticle,
+                                            onUpdateGroupArticleLinks = vm::updateGroupArticleLinks,
+                                            onAddEmailToArticle = vm::addEmailToArticle,
+                                            onRemoveEmailFromArticle = vm::removeEmailFromArticle,
+                                            onDeleteGroupArticle = vm::deleteGroupArticle,
+                                            onQueryChange = vm::updateResearchQuery,
+                                            onStrictToggle = vm::updateStrictRefTitleMatch,
+                                            onSearchReferences = vm::searchReferences,
+                                            onExportExcel = { triggerExcelExport(ExcelExportTarget.REFERENCES, "referencias_artigos.xlsx") },
+                                        )
+                                        OrionSubTab.TEAM -> OrionTeamScreen()
+                                        OrionSubTab.REGISTER -> RegisterScreen(
+                                            objects = state.objects,
+                                            observatories = state.observatories,
+                                            onAddObject = vm::addObject,
+                                            onAddObservatory = vm::addObservatory,
+                                            onAddObservation = vm::addObservation,
+                                            onImportObjectsCsv = { triggerImport(CsvImportTarget.OBJECTS) },
+                                            onImportObservatoriesCsv = { triggerImport(CsvImportTarget.OBSERVATORIES) },
+                                            onImportObservationsCsv = { triggerImport(CsvImportTarget.OBSERVATIONS) },
+                                            onExportObservationsCsv = { createCsvLauncher.launch("observacoes_astroplan.csv") },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

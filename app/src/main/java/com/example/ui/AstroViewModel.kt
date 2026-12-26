@@ -39,12 +39,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class AppTab(val index: Int) {
+    HOME(0),
+    COMETS(1),
+    ASTEROIDS(2),
+    ORION(3),
+}
+
+enum class OrionSubTab(val index: Int) {
     DASHBOARD(0),
     CATALOG(1),
     PLANNER(2),
     MODELS(3),
     REFERENCES(4),
-    REGISTER(5),
+    TEAM(5),
+    REGISTER(6),
 }
 
 data class ResearchState(
@@ -102,7 +110,8 @@ data class DashboardStats(
 )
 
 data class MainUiState(
-    val activeTab: AppTab = AppTab.DASHBOARD,
+    val activeTab: AppTab = AppTab.HOME,
+    val activeOrionSubTab: OrionSubTab = OrionSubTab.DASHBOARD,
     val language: AppLanguage = AppLanguage.PT,
     val articlesInitialSegment: Int = 0,
     val objects: List<AstroObject> = emptyList(),
@@ -124,7 +133,8 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
         db.groupArticleDao(),
     )
 
-    private val _activeTab = MutableStateFlow(AppTab.DASHBOARD)
+    private val _activeTab = MutableStateFlow(AppTab.HOME)
+    private val _orionSubTab = MutableStateFlow(OrionSubTab.DASHBOARD)
     private val _language = MutableStateFlow(AppLanguage.PT)
     private val _articlesSegment = MutableStateFlow(0)
     private val _planner = MutableStateFlow(PlannerState())
@@ -166,8 +176,15 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    private val _metaFlow = combine(_language, _articlesSegment, _activeUserEmail) { lang, seg, email ->
-        Triple(lang, seg, email)
+    private data class MetaState(
+        val language: AppLanguage,
+        val articlesSegment: Int,
+        val activeUserEmail: String,
+        val orionSubTab: OrionSubTab,
+    )
+
+    private val _metaFlow = combine(_language, _articlesSegment, _activeUserEmail, _orionSubTab) { lang, seg, email, subTab ->
+        MetaState(lang, seg, email, subTab)
     }
 
     val uiState: StateFlow<MainUiState> = combine(
@@ -177,9 +194,10 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
         _metaFlow,
     ) { base, research, articles, meta ->
         base.copy(
-            language = meta.first,
-            articlesInitialSegment = meta.second,
-            activeUserEmail = meta.third,
+            language = meta.language,
+            articlesInitialSegment = meta.articlesSegment,
+            activeUserEmail = meta.activeUserEmail,
+            activeOrionSubTab = meta.orionSubTab,
             research = research,
             groupArticles = articles,
         )
@@ -195,6 +213,11 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
         _activeTab.value = tab
     }
 
+    fun selectOrionSubTab(subTab: OrionSubTab) {
+        _orionSubTab.value = subTab
+        _activeTab.value = AppTab.ORION
+    }
+
     fun setLanguage(language: AppLanguage) {
         _language.value = language
     }
@@ -204,8 +227,8 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openOrionAcknowledgements() {
-        _articlesSegment.value = 2
-        _activeTab.value = AppTab.REFERENCES
+        _orionSubTab.value = OrionSubTab.TEAM
+        _activeTab.value = AppTab.ORION
     }
 
     fun planVisibilityForObject(obj: AstroObject) {
@@ -219,7 +242,8 @@ class AstroViewModel(application: Application) : AndroidViewModel(application) {
                 errorMessage = null,
             )
         }
-        _activeTab.value = AppTab.PLANNER
+        _orionSubTab.value = OrionSubTab.PLANNER
+        _activeTab.value = AppTab.ORION
         calculateVisibility()
     }
 

@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
@@ -36,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.OrionMember
 import com.example.data.OrionPublication
+import com.example.data.OrionRole
 import com.example.ui.LocalAppStrings
 import com.example.ui.theme.AmberSecondary
 import com.example.ui.theme.CyanPrimary
@@ -77,23 +76,6 @@ fun OrionAckIntroCard() {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Surface(
-                color = AmberSecondary.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Rounded.Info, contentDescription = null, tint = AmberSecondary, modifier = Modifier.size(18.dp))
-                    Text(
-                        text = strings.ackPendingNotice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
         }
     }
 }
@@ -131,6 +113,9 @@ fun OrionMemberCard(
     onOpenUrl: (String) -> Unit,
 ) {
     val strings = LocalAppStrings.current
+    val badgeColor = if (member.role == OrionRole.RESEARCHER) AmberSecondary else CyanPrimary
+    val roleLabel = if (member.role == OrionRole.RESEARCHER) strings.ackResearchersHeading else strings.ackStudentsHeading
+
     Card(
         modifier = Modifier
             .widthIn(max = 840.dp)
@@ -140,7 +125,7 @@ fun OrionMemberCard(
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -154,11 +139,11 @@ fun OrionMemberCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                Surface(color = CyanPrimary.copy(alpha = 0.14f), shape = RoundedCornerShape(6.dp)) {
+                Surface(color = badgeColor.copy(alpha = 0.14f), shape = RoundedCornerShape(6.dp)) {
                     Text(
-                        text = "${member.papersCount} pub.",
+                        text = roleLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = CyanPrimary,
+                        color = badgeColor,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                     )
                 }
@@ -168,19 +153,7 @@ fun OrionMemberCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Icons.Rounded.Badge, contentDescription = null, tint = AmberSecondary, modifier = Modifier.size(15.dp))
-                Text(
-                    text = "${strings.ackColCited}: ${member.citedAs}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(Icons.Rounded.School, contentDescription = null, tint = EmeraldVisible, modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.School, contentDescription = null, tint = EmeraldVisible, modifier = Modifier.size(16.dp))
                 Text(
                     text = "${strings.ackColInstitution}: ${member.institution}",
                     style = MaterialTheme.typography.bodySmall,
@@ -188,22 +161,14 @@ fun OrionMemberCard(
                 )
             }
 
-            if (!member.lattesUrl.isNullOrBlank()) {
-                OutlinedButton(
-                    onClick = { onOpenUrl(member.lattesUrl) },
-                    modifier = Modifier.height(48.dp),
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text(strings.ackLattesBtn)
-                }
-            } else {
-                Text(
-                    text = "🔗 ${strings.ackLattesPending}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            OutlinedButton(
+                onClick = { onOpenUrl(member.lattesUrl) },
+                modifier = Modifier.height(48.dp),
+                shape = RoundedCornerShape(10.dp),
+            ) {
+                Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(6.dp))
+                Text(strings.ackLattesBtn)
             }
         }
     }

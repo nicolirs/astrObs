@@ -108,12 +108,19 @@ fun ReferencesScreen(
         groupArticles.filter { cleanEmail in it.allowedEmailsList() }
     }
 
-    val filteredOrionMembers = remember(orionSearchQuery) {
+    val filteredResearchers = remember(orionSearchQuery) {
         val q = orionSearchQuery.trim().lowercase(Locale.ROOT)
-        if (q.isEmpty()) OrionTeamData.members
-        else OrionTeamData.members.filter {
+        if (q.isEmpty()) OrionTeamData.researchers
+        else OrionTeamData.researchers.filter {
             it.fullName.lowercase(Locale.ROOT).contains(q) ||
-                it.citedAs.lowercase(Locale.ROOT).contains(q) ||
+                it.institution.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+    val filteredStudents = remember(orionSearchQuery) {
+        val q = orionSearchQuery.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) OrionTeamData.students
+        else OrionTeamData.students.filter {
+            it.fullName.lowercase(Locale.ROOT).contains(q) ||
                 it.institution.lowercase(Locale.ROOT).contains(q)
         }
     }
@@ -379,13 +386,25 @@ fun ReferencesScreen(
                 }
                 item {
                     Text(
-                        text = "${strings.ackMembersHeading} (${filteredOrionMembers.size})",
+                        text = "${strings.ackResearchersHeading} (${filteredResearchers.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AmberSecondary,
+                        modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
+                    )
+                }
+                items(filteredResearchers, key = { "res_${it.fullName}" }) { member ->
+                    OrionMemberCard(member = member, onOpenUrl = openUrl)
+                }
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "${strings.ackStudentsHeading} (${filteredStudents.size})",
                         style = MaterialTheme.typography.titleMedium,
                         color = CyanPrimary,
                         modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth(),
                     )
                 }
-                items(filteredOrionMembers, key = { "${it.fullName}_${it.citedAs}" }) { member ->
+                items(filteredStudents, key = { "stu_${it.fullName}" }) { member ->
                     OrionMemberCard(member = member, onOpenUrl = openUrl)
                 }
                 item {

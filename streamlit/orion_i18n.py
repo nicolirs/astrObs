@@ -1,6 +1,6 @@
 """
-Traduções (Português oficial, English, Español), dados do Grupo ORION
-e publicações de referência para o AstroPlan (Streamlit).
+Traduções (Português oficial, English, Español), dados atualizados do Grupo ORION
+(Pesquisadores & Estudantes) e publicações de referência para o AstroPlan (Streamlit).
 """
 
 from __future__ import annotations
@@ -10,6 +10,8 @@ from typing import Dict, List
 GROUP_FULL_TITLE = (
     "Grupo ORION - Orbital and Rotational Research in Irregular Objects and Observational astroNomy"
 )
+ORION_SITE_URL = "https://sites.google.com/view/orionunesp/"
+NICOLI_LATTES_URL = "https://lattes.cnpq.br/5684662842650846"
 
 LANG_OPTIONS = {
     "pt": "🇧🇷 Português (Oficial)",
@@ -17,269 +19,32 @@ LANG_OPTIONS = {
     "es": "🇪🇸 Español",
 }
 
-I18N: Dict[str, Dict[str, object]] = {
-    "pt": {
-        "authorship": "Autoria",
-        "source_line": "Fonte ativa: **{source}** • Colunas auxiliares U/V/W ignoradas automaticamente na leitura.",
-        "source_line_html": "Fonte ativa: <strong>{source}</strong> • Colunas auxiliares U/V/W ignoradas automaticamente na leitura.",
-        "tabs": [
-            "📊 Painel & Resumo",
-            "📚 Catálogo & Histórico",
-            "🌌 Planejador de Visibilidade",
-            "➕ Novos Cadastros",
-            "🔗 DAMIT & ALCDEF",
-            "🤝 Artigos do Grupo",
-            "📄 Referências",
-            "💙 Agradecimentos & ORION",
-        ],
-        "ack_title": "💙 Agradecimentos & Grupo ORION",
-        "ack_subtitle": "Reconhecimento a todos que tornam cada observação, modelo e publicação possível.",
-        "ack_body": (
-            "Agradecemos profundamente a todos os **colaboradores, astrônomos, pesquisadores, professores, "
-            "astrônomos amadores, alunos e cientistas** que contribuem com observações, análises, modelagens, "
-            "discussões e apoio científico nas pesquisas do **Grupo ORION**."
-        ),
-        "ack_pending_note": (
-            "Alguns links de Currículo Lattes e instituições estão marcados como **A confirmar** para evitar "
-            "informações incorretas. Edite `streamlit/orion_i18n.py` (ou envie os dados faltantes) para completar a lista."
-        ),
-        "ack_search": "Filtrar por nome, forma de citação ou instituição:",
-        "ack_members_heading": "Membros e Colaboradores do Grupo ORION",
-        "ack_pubs_heading": "Publicações de Referência do Grupo ORION",
-        "ack_col_name": "Nome Completo",
-        "ack_col_cited": "Como é citado",
-        "ack_col_lattes": "Currículo Lattes",
-        "ack_col_inst": "Instituição vinculada",
-        "ack_col_pubs": "Pub.",
-        "ack_lattes_pending": "A confirmar",
-        "attributions": {
-            "dashboard": (
-                "Registros observacionais e catálogo organizados por Nicoli Rocha (Observacoes_Astro.xlsx).<br/>"
-                "Resumos visuais e agregações gerados localmente a partir do banco de dados do grupo.<br/>"
-                "Plataforma desenvolvida para campanhas observacionais de pequenos corpos (OPD, Goytacazes, OASI)."
-            ),
-            "catalog": (
-                "Catálogo de objetos, coordenadas de observatórios e histórico obtidos de Observacoes_Astro.xlsx.<br/>"
-                "Metadados orbitais opcionais conferidos via MPC (Minor Planet Center) e NASA/JPL SBDB.<br/>"
-                "Colunas auxiliares de resumo (U–W / Unnamed) são ignoradas automaticamente na importação."
-            ),
-            "planner": (
-                "Elementos orbitais e efemérides fornecidos pelo NASA/JPL Small-Body Database (SBDB) e sistema Horizons.<br/>"
-                "Tempo sideral e transformações de coordenadas horizontais calculados com Astropy &amp; Astroplan, "
-                "com base nos algoritmos do livro &ldquo;Astronomical Algorithms&rdquo;, de Jean Meeus.<br/>"
-                "Massa de ar atmosférica estimada em relação à profundidade óptica no zênite."
-            ),
-            "register": (
-                "Registros estruturados para Observacoes_Astro.xlsx e Google Sheets (st-gsheets-connection).<br/>"
-                "A validação de coordenadas segue a notação equatorial sexagesimal (RA/Dec, ICRS/J2000) descrita por Jean Meeus.<br/>"
-                "Colunas auxiliares de resumo (U–W / Unnamed) são ignoradas com segurança na importação."
-            ),
-            "links": (
-                "Modelos de forma 3D e estados de rotação fornecidos pelo DAMIT (Database of Asteroid Models from Inversion Techniques, Charles University).<br/>"
-                "Registros fotométricos de curvas de luz mantidos pelo ALCDEF (Asteroid Lightcurve Data Exchange Format).<br/>"
-                "Elementos orbitais fornecidos pelo MPC (Minor Planet Center). Catálogo estelar UCAC4 e Gaia via VizieR (CDS, Estrasburgo)."
-            ),
-            "group_articles": (
-                "Links colaborativos de manuscritos (Overleaf &amp; Google Drive) gerenciados exclusivamente por nicoli.rocha@unesp.br.<br/>"
-                "Lista de acesso salva em group_articles.json; ative Streamlit OIDC (st.login / st.user.email) "
-                "para autenticação Google verificada no servidor em deploys públicos."
-            ),
-            "references": (
-                "Metadados bibliográficos obtidos das APIs OpenAlex e arXiv (busca por título).<br/>"
-                "Verifique sempre DOIs, autores, periódicos e versões dos dados antes da citação."
-            ),
-            "acknowledgments": (
-                "Lista de coautores compilada diretamente a partir das 6 publicações enviadas pelo Grupo ORION.<br/>"
-                "Currículos Lattes e vínculos institucionais incluídos apenas quando confirmados em fontes acadêmicas oficiais.<br/>"
-                "Itens pendentes permanecem marcados como &ldquo;A confirmar&rdquo; até validação pela equipe."
-            ),
-        },
-    },
-    "en": {
-        "authorship": "Author",
-        "source_line": "Active source: **{source}** • Auxiliary U/V/W columns ignored automatically on read.",
-        "source_line_html": "Active source: <strong>{source}</strong> • Auxiliary U/V/W columns ignored automatically on read.",
-        "tabs": [
-            "📊 Dashboard & Summary",
-            "📚 Catalog & History",
-            "🌌 Visibility Planner",
-            "➕ Add Records",
-            "🔗 DAMIT & ALCDEF",
-            "🤝 Group Papers",
-            "📄 References",
-            "💙 Acknowledgments & ORION",
-        ],
-        "ack_title": "💙 Acknowledgments & ORION Group",
-        "ack_subtitle": "Recognizing everyone who makes each observation, model, and publication possible.",
-        "ack_body": (
-            "We sincerely thank all **collaborators, astronomers, researchers, professors, amateur astronomers, "
-            "students, and scientists** who contribute observations, analyses, modeling, discussions, and scientific "
-            "support to the **ORION Group**."
-        ),
-        "ack_pending_note": (
-            "Some Lattes CV links and affiliations are marked as **To be confirmed** to avoid inaccurate data. "
-            "Edit `streamlit/orion_i18n.py` (or share the missing details) to complete the directory."
-        ),
-        "ack_search": "Filter by name, citation format, or institution:",
-        "ack_members_heading": "ORION Group Members & Collaborators",
-        "ack_pubs_heading": "ORION Group Reference Publications",
-        "ack_col_name": "Full Name",
-        "ack_col_cited": "Cited as",
-        "ack_col_lattes": "Lattes CV",
-        "ack_col_inst": "Institution",
-        "ack_col_pubs": "Pub.",
-        "ack_lattes_pending": "To be confirmed",
-        "attributions": {
-            "dashboard": (
-                "Observation logs and target catalog curated by Nicoli Rocha (Observacoes_Astro.xlsx).<br/>"
-                "Visual summaries and session aggregations generated locally from the group's database.<br/>"
-                "Platform developed for observational campaigns of minor bodies (OPD, Goytacazes, OASI)."
-            ),
-            "catalog": (
-                "Object catalog, observatory coordinates, and session logs sourced from Observacoes_Astro.xlsx.<br/>"
-                "Optional orbital reference metadata cross-checked via the MPC (Minor Planet Center) and JPL SBDB.<br/>"
-                "Auxiliary summary columns (U–W / Unnamed) are filtered out automatically on import."
-            ),
-            "planner": (
-                "Orbital elements and ephemerides provided by the NASA/JPL Small-Body Database (SBDB) and Horizons System.<br/>"
-                "Sidereal time and horizontal coordinate transformations computed with Astropy &amp; Astroplan, "
-                "based on algorithms presented in &ldquo;Astronomical Algorithms&rdquo; by Jean Meeus.<br/>"
-                "Atmospheric airmass estimated relative to zenith optical depth."
-            ),
-            "register": (
-                "Database records structured for Observacoes_Astro.xlsx and Google Sheets (st-gsheets-connection).<br/>"
-                "Coordinate validation follows equatorial sexagesimal notation (RA/Dec, ICRS/J2000) as described by Jean Meeus.<br/>"
-                "Auxiliary summary columns (U–W / Unnamed) are safely ignored during import."
-            ),
-            "links": (
-                "3D asteroid shape models and spin states provided by DAMIT (Database of Asteroid Models from Inversion Techniques, Charles University).<br/>"
-                "Lightcurve photometry records archived by ALCDEF (Asteroid Lightcurve Data Exchange Format).<br/>"
-                "Orbital elements provided by the MPC (Minor Planet Center). "
-                "UCAC4 star catalog via VizieR as provided by the Strasbourg astronomical Data Center."
-            ),
-            "group_articles": (
-                "Collaborative manuscript links (Overleaf &amp; Google Drive) managed exclusively by nicoli.rocha@unesp.br.<br/>"
-                "Access control list stored in group_articles.json; enable Streamlit OIDC (st.login / st.user.email) "
-                "for server-verified Google authentication in public deployments."
-            ),
-            "references": (
-                "Published literature metadata retrieved from OpenAlex and arXiv APIs (title-matching query).<br/>"
-                "Always verify DOIs, authors, journal metadata, and dataset versions prior to citation."
-            ),
-            "acknowledgments": (
-                "Co-author list compiled directly from the 6 publications provided by the ORION Group.<br/>"
-                "Lattes CV links and institutional affiliations listed only when verified from official academic sources.<br/>"
-                "Pending items remain marked as &ldquo;To be confirmed&rdquo; until validated by the team."
-            ),
-        },
-    },
-    "es": {
-        "authorship": "Autoría",
-        "source_line": "Fuente activa: **{source}** • Columnas auxiliares U/V/W ignoradas automáticamente al leer.",
-        "source_line_html": "Fuente activa: <strong>{source}</strong> • Columnas auxiliares U/V/W ignoradas automáticamente al leer.",
-        "tabs": [
-            "📊 Panel y Resumen",
-            "📚 Catálogo e Historial",
-            "🌌 Planificador de Visibilidad",
-            "➕ Nuevos Registros",
-            "🔗 DAMIT & ALCDEF",
-            "🤝 Artículos del Grupo",
-            "📄 Referencias",
-            "💙 Agradecimientos y ORION",
-        ],
-        "ack_title": "💙 Agradecimientos y Grupo ORION",
-        "ack_subtitle": "Reconocimiento a quienes hacen posible cada observación, modelo y publicación.",
-        "ack_body": (
-            "Agradecemos profundamente a todos los **colaboradores, astrónomos, investigadores, profesores, "
-            "astrónomos aficionados, estudiantes y científicos** que contribuyen con observaciones, análisis, modelado, "
-            "discusiones y apoyo científico al **Grupo ORION**."
-        ),
-        "ack_pending_note": (
-            "Algunos enlaces de Currículo Lattes e instituciones siguen marcados como **Por confirmar** para evitar "
-            "datos incorrectos. Edite `streamlit/orion_i18n.py` (o envíe los datos faltantes) para completar la lista."
-        ),
-        "ack_search": "Filtrar por nombre, forma de cita o institución:",
-        "ack_members_heading": "Miembros y Colaboradores del Grupo ORION",
-        "ack_pubs_heading": "Publicaciones de Referencia del Grupo ORION",
-        "ack_col_name": "Nombre Completo",
-        "ack_col_cited": "Cómo se cita",
-        "ack_col_lattes": "Currículo Lattes",
-        "ack_col_inst": "Institución vinculada",
-        "ack_col_pubs": "Pub.",
-        "ack_lattes_pending": "Por confirmar",
-        "attributions": {
-            "dashboard": (
-                "Registros observacionales y catálogo organizados por Nicoli Rocha (Observacoes_Astro.xlsx).<br/>"
-                "Resúmenes visuales y agregaciones generados localmente a partir de la base de datos del grupo.<br/>"
-                "Plataforma desarrollada para campañas observacionales de cuerpos menores (OPD, Goytacazes, OASI)."
-            ),
-            "catalog": (
-                "Catálogo de objetos, coordenadas de observatorios e historial obtenidos de Observacoes_Astro.xlsx.<br/>"
-                "Metadatos orbitales opcionales verificados vía MPC (Minor Planet Center) y NASA/JPL SBDB.<br/>"
-                "Las columnas auxiliares de resumen (U–W / Unnamed) se ignoran automáticamente al importar."
-            ),
-            "planner": (
-                "Elementos orbitales y efemérides proporcionados por NASA/JPL Small-Body Database (SBDB) y el sistema Horizons.<br/>"
-                "Tiempo sidéreo y transformaciones de coordenadas horizontales calculados con Astropy &amp; Astroplan, "
-                "basados en &ldquo;Astronomical Algorithms&rdquo; de Jean Meeus.<br/>"
-                "Masa de aire atmosférica estimada respecto a la profundidad óptica en el cenit."
-            ),
-            "register": (
-                "Registros estructurados para Observacoes_Astro.xlsx y Google Sheets (st-gsheets-connection).<br/>"
-                "La validación de coordenadas sigue la notación ecuatorial sexagesimal (RA/Dec, ICRS/J2000) descrita por Jean Meeus.<br/>"
-                "Las columnas auxiliares de resumen (U–W / Unnamed) se ignoran de forma segura al importar."
-            ),
-            "links": (
-                "Modelos de forma 3D y estados de rotación proporcionados por DAMIT (Database of Asteroid Models from Inversion Techniques, Charles University).<br/>"
-                "Registros fotométricos de curvas de luz archivados en ALCDEF (Asteroid Lightcurve Data Exchange Format).<br/>"
-                "Elementos orbitales proporcionados por el MPC (Minor Planet Center). Catálogo estelar UCAC4 y Gaia vía VizieR (CDS, Estrasburgo)."
-            ),
-            "group_articles": (
-                "Enlaces colaborativos de manuscritos (Overleaf &amp; Google Drive) gestionados exclusivamente por nicoli.rocha@unesp.br.<br/>"
-                "Lista de acceso guardada en group_articles.json; active Streamlit OIDC (st.login / st.user.email) "
-                "para autenticación Google verificada en servidor en despliegues públicos."
-            ),
-            "references": (
-                "Metadatos bibliográficos obtenidos de las APIs OpenAlex y arXiv (búsqueda por título).<br/>"
-                "Verifique siempre los DOI, autores, revistas y versiones de los datos antes de citar."
-            ),
-            "acknowledgments": (
-                "Lista de coautores compilada directamente a partir de las 6 publicaciones enviadas por el Grupo ORION.<br/>"
-                "Currículos Lattes y afiliaciones institucionales incluidos únicamente cuando fueron verificados en fuentes oficiales.<br/>"
-                "Los datos pendientes permanecen marcados como &ldquo;Por confirmar&rdquo; hasta validación del equipo."
-            ),
-        },
-    },
-}
-
-ORION_MEMBERS: List[Dict[str, object]] = [
-    {"nome": "André Amarante Luiz", "citacao": "AMARANTE, A. / A. Amarante", "lattes": "http://lattes.cnpq.br/6921252721240173", "instituicao": "UNESP — Faculdade de Engenharia e Ciências (Guaratinguetá, SP)", "pubs": 6},
-    {"nome": "Alessandra Ferraz da Silva Ferreira", "citacao": "FERREIRA, A. / AFS Ferreira", "lattes": "", "instituicao": "UNESP — Faculdade de Engenharia e Ciências (Guaratinguetá, SP)", "pubs": 5},
-    {"nome": "Filipe Vieira de Melo Monteiro", "citacao": "MONTEIRO, F. / F. Monteiro", "lattes": "", "instituicao": "Observatório Nacional (ON/MCTI, Rio de Janeiro, RJ)", "pubs": 4},
-    {"nome": "Caio E. S. Gomes", "citacao": "GOMES, C. / C. GOMES / CES Gomes", "lattes": "", "instituicao": "UNESP — Faculdade de Engenharia e Ciências (Guaratinguetá, SP)", "pubs": 4},
-    {"nome": "Leonardo Braga", "citacao": "BRAGA, L. / L. Braga", "lattes": "", "instituicao": "UNESP — Faculdade de Engenharia e Ciências (Guaratinguetá, SP)", "pubs": 3},
-    {"nome": "Allan Kardec de Almeida Junior", "citacao": "DE ALMEIDA, A. K. / AK de Almeida", "lattes": "", "instituicao": "Universidade dos Açores (Portugal) / INPE", "pubs": 3},
-    {"nome": "Nicoli Rocha Santos", "citacao": "ROCHA, Nicoli", "lattes": "", "instituicao": "UNESP (Guaratinguetá, SP) / IFSP Caraguatatuba", "pubs": 1},
-    {"nome": "Antonio Fernando Bertachini de Almeida Prado", "citacao": "AFBA Prado", "lattes": "http://lattes.cnpq.br/7340081273816424", "instituicao": "INPE — Instituto Nacional de Pesquisas Espaciais", "pubs": 2},
-    {"nome": "Leonardo Barbosa Torres dos Santos", "citacao": "LBT Santos", "lattes": "", "instituicao": "INPE / Colaboração", "pubs": 2},
-    {"nome": "Eva Tresaco", "citacao": "TRESACO, EVA / E. TRESACO", "lattes": "", "instituicao": "University of Zaragoza (Espanha)", "pubs": 2},
-    {"nome": "Diogo Merguizo Sanchez", "citacao": "DM Sanchez", "lattes": "", "instituicao": "University of Oklahoma (EUA) / ex-INPE", "pubs": 1},
-    {"nome": "Luis Ceranto", "citacao": "L. Ceranto", "lattes": "", "instituicao": "UNESP — Guaratinguetá, SP", "pubs": 1},
-    {"nome": "Maria Martins", "citacao": "M. Martins", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "José D. Gutiérrez", "citacao": "GUTIÉRREZ, JOSÉ D.", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "Andreza Martin", "citacao": "MARTIN, ANDREZA", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "Duncan Lyster", "citacao": "LYSTER, DUNCAN", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "Gabriel Damilano", "citacao": "DAMILANO, GABRIEL", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "Leonardo Barbosa", "citacao": "BARBOSA, LEONARDO", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "E. V. M. Andrade", "citacao": "EVM Andrade", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "A. L. S. Barros", "citacao": "ALS Barros", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "K. G. F. Santos", "citacao": "KGF Santos", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "G. M. Fernandes", "citacao": "GM Fernandes", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "R. I. S. Bastos", "citacao": "RIS Bastos", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "N. B. Lima", "citacao": "NB Lima", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "H. C. B. Nascimento", "citacao": "HCB Nascimento", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
-    {"nome": "N. B. D. Lima", "citacao": "NBD Lima", "lattes": "", "instituicao": "A confirmar", "pubs": 1},
+ORION_RESEARCHERS: List[Dict[str, str]] = [
+    {"Nome": "André Amarante", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/6921252721240173"},
+    {"Nome": "Jadilene Xavier", "Instituição": "IFAL", "Lattes": "https://lattes.cnpq.br/3012257208008482"},
+    {"Nome": "Filipe Monteiro", "Instituição": "Observatório Nacional (ON)", "Lattes": "https://lattes.cnpq.br/2712939147694112"},
+    {"Nome": "Alessandra Ferreira", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/9383044566813967"},
+    {"Nome": "Marçal Evangelista", "Instituição": "UEFS", "Lattes": "https://busca-cv-lattes.cnpq.br/curriculo/9028132638049706"},
+    {"Nome": "Allan Kardec Jr.", "Instituição": "UC", "Lattes": "https://lattes.cnpq.br/3206403860767848"},
+    {"Nome": "Leonardo Torres", "Instituição": "UPE", "Lattes": "https://busca-cv-lattes.cnpq.br/curriculo/2800034267415426"},
+    {"Nome": "Nelson Callegari Jr.", "Instituição": "UNESP-IGCE", "Lattes": "https://busca-cv-lattes.cnpq.br/curriculo/7742543971562811"},
 ]
+
+ORION_STUDENTS: List[Dict[str, str]] = [
+    {"Nome": "Nicoli Rocha", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/5684662842650846"},
+    {"Nome": "Maria Martins", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/3229319251736564"},
+    {"Nome": "Leonardo Braga", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/9759217571165546"},
+    {"Nome": "Jessica Oliveira", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/7749629838815382"},
+    {"Nome": "Rayane Gago", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/3078400741352680"},
+    {"Nome": "Caio Gomes", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/7848903751045089"},
+    {"Nome": "Alesca Barbosa", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/9291708378257356"},
+    {"Nome": "Maria Antoniazzi", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/0174790485299917"},
+    {"Nome": "Eduardo Zanin", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/3434726803419002"},
+    {"Nome": "Samuel Zanini", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/9610506995809856"},
+    {"Nome": "Isabelly Sacilotti", "Instituição": "UNESP-FEG", "Lattes": "https://lattes.cnpq.br/8758320860501155"},
+]
+
+ORION_MEMBERS = ORION_RESEARCHERS + ORION_STUDENTS
 
 ORION_PUBLICATIONS: List[Dict[str, str]] = [
     {
@@ -319,3 +84,350 @@ ORION_PUBLICATIONS: List[Dict[str, str]] = [
         "Ano": "—",
     },
 ]
+
+I18N: Dict[str, Dict[str, object]] = {
+    "pt": {
+        "authorship": "Autoria",
+        "source_line_html": "Fonte ativa: <strong>{source}</strong> • Colunas auxiliares U/V/W ignoradas automaticamente na leitura.",
+        "main_tabs": [
+            "🏠 Home",
+            "☄️ Cometas",
+            "🪨 Asteroides",
+            "🛰️ Grupo ORION",
+        ],
+        "tabs": [
+            "📊 Painel & Resumo",
+            "📚 Catálogo & Histórico",
+            "🌌 Planejador de Visibilidade",
+            "➕ Novos Cadastros",
+            "🔗 DAMIT & ALCDEF",
+            "🤝 Artigos do Grupo",
+            "📄 Referências",
+            "💙 Equipe & Agradecimentos",
+        ],
+        "home_author_title": "Nicoli Rocha",
+        "home_author_role": "Mestranda em Física e Astronomia • UNESP Guaratinguetá • Bolsista CAPES (DS)",
+        "home_author_bio": (
+            "Aluna do Mestrado Acadêmico em Física e Astronomia na Universidade Estadual Paulista (UNESP), "
+            "campus de Guaratinguetá, bolsista (DS) CAPES, onde desenvolve pesquisa na área de astronomia "
+            "observacional e dinâmica com ênfase em asteroides alvos de missões espaciais, como a Missão Lucy "
+            "da NASA, observados no Observatório Pico dos Dias (OPD) em Minas Gerais administrado pelo Laboratório "
+            "Nacional de Astrofísica (LNA) e em outros telescópios menores do Brasil. É sócia na Sociedade "
+            "Astronômica Brasileira (SAB). Participante do Grupo de Dinâmica Orbital e Planetologia (GDOP), do "
+            "Grupo ORION (Orbital and Rotational Research in Irregular Objects and Observational astroNomy) e da "
+            "Red Latinoamericana de Ciencias Planetarias e Exploração Espacial. Licenciada em Física no IFSP - "
+            "Caraguatatuba, com participação como bolsista em diversos projetos de ensino e extensão, como: "
+            "''Vídeos de curta duração como ferramentas educacionais contra discursos de ódio e fake news'' "
+            "(PIBIFSP/2019-2020), ''Meninas Cientistas Interdisciplinares'' (PRX/2021) e ''Teoria do Big Bang, "
+            "Divulgação Científica e Ensino de Ciências'' (PIBIFSP/2022). Também foi bolsista no Programa de "
+            "Residência Pedagógica (PRP/2022-2024). Participou do projeto de pesquisa CAPES Inova EaD "
+            "''Disseminando o ensino de Física com a plataforma Arduino'' no IFSP câmpus São Paulo entre (2023-2025) "
+            "e integrou o intercâmbio virtual Teletandem Brasil em parceria com a Universidade de Illinois (2024). "
+            "(Texto informado pelo autor)"
+        ),
+        "home_orion_title": "Sobre o Grupo ORION",
+        "home_orion_bio": (
+            "O Grupo ORION (Orbital and Rotational Research in Irregular Objects and Observational astroNomy) "
+            "dedica-se ao estudo da dinâmica orbital e rotacional de pequenos corpos do Sistema Solar, com foco "
+            "em asteroides e cometas, especialmente aqueles que são alvos de missões espaciais. Atua principalmente "
+            "em dinâmica de superfície e estabilidade orbital, além de desenvolver estudos observacionais por meio "
+            "de técnicas de fotometria para a caracterização das propriedades físicas e rotacionais desses objetos."
+        ),
+        "home_orion_site_btn": "🌐 Abrir site oficial do Grupo ORION",
+        "home_lattes_btn": "📄 Abrir Currículo Lattes",
+        "comet_tabs": ["Bright comets", "New comets", "Orbital elements", "Observations"],
+        "ast_tabs": [
+            "Bright asteroids",
+            "NEO approaches",
+            "Bright NEO",
+            "Transnetuniano",
+            "Cinturão principal",
+            "Troianos de Júpiter",
+        ],
+        "ack_title": "💙 Equipe & Agradecimentos — Grupo ORION",
+        "ack_subtitle": "Pesquisadores e estudantes que constroem o Grupo ORION.",
+        "ack_body": (
+            "Agradecemos profundamente a todos os **colaboradores, astrônomos, pesquisadores, professores, "
+            "astrônomos amadores, alunos e cientistas** que contribuem com observações, análises, modelagens, "
+            "discussões e apoio científico nas pesquisas do **Grupo ORION**."
+        ),
+        "ack_search": "Filtrar por nome ou instituição:",
+        "ack_researchers_heading": "Pesquisadores",
+        "ack_students_heading": "Estudantes",
+        "ack_pubs_heading": "Publicações de Referência do Grupo ORION",
+        "attributions": {
+            "home": (
+                "Perfil acadêmico e apresentação organizados por Nicoli Rocha (nicoli.rocha@unesp.br).<br/>"
+                "Grupo ORION — Orbital and Rotational Research in Irregular Objects and Observational astroNomy (UNESP-FEG e parceiros)."
+            ),
+            "comets_bright": (
+                "Orbital elements provided by MPC (Minor Planet Center).<br/>"
+                "Observations contributed by observers worldwide, via COBS (Comet Observation Database).<br/>"
+                "Calculations inspired by AAPlus / PJ Naughter from &ldquo;Astronomical Algorithms&rdquo; by Jean Meeus. "
+                "NGC2000 catalog via VizieR (CDS, Strasbourg) and Tycho2 catalog from the ESO archive."
+            ),
+            "comets_new": (
+                "Orbital elements provided by MPC (Minor Planet Center) and PCCP confirmation list.<br/>"
+                "Observations contributed by observers worldwide, via COBS (Comet Observation Database).<br/>"
+                "Calculations based on &ldquo;Astronomical Algorithms&rdquo; by Jean Meeus. NGC2000 (VizieR/CDS) and Tycho2 (ESO)."
+            ),
+            "comets_elements": (
+                "The orbital elements were provided by the MPC (Minor Planet Center).<br/>"
+                "Magnitude parameters were based on observations contributed worldwide via COBS or the MPC."
+            ),
+            "comets_obs": (
+                "Contagens extraídas diretamente do seu banco local (Observacoes_Astro.xlsx). "
+                "Nenhum número pessoal de terceiros é misturado aos seus dados."
+            ),
+            "asteroids": (
+                "Aproximações NEO obtidas ao vivo da API pública NASA/JPL CNEOS CAD.<br/>"
+                "Elementos orbitais e classificações fornecidos pelo NASA/JPL SBDB e MPC (Minor Planet Center)."
+            ),
+            "dashboard": (
+                "Registros observacionais e catálogo organizados por Nicoli Rocha (Observacoes_Astro.xlsx).<br/>"
+                "Resumos visuais gerados localmente a partir do banco de dados do grupo (OPD, Goytacazes, OASI)."
+            ),
+            "catalog": (
+                "Catálogo de objetos, coordenadas de observatórios e histórico obtidos de Observacoes_Astro.xlsx.<br/>"
+                "Metadados orbitais opcionais conferidos via MPC e NASA/JPL SBDB."
+            ),
+            "planner": (
+                "Elementos orbitais e efemérides fornecidos pelo NASA/JPL Small-Body Database (SBDB) e Horizons.<br/>"
+                "Tempo sideral e coordenadas horizontais calculados com Astropy &amp; Astroplan (Jean Meeus)."
+            ),
+            "register": (
+                "Registros estruturados para Observacoes_Astro.xlsx e Google Sheets.<br/>"
+                "Colunas auxiliares de resumo (U–W / Unnamed) ignoradas com segurança."
+            ),
+            "links": (
+                "Modelos de forma 3D fornecidos pelo DAMIT (Charles University) e curvas de luz pelo ALCDEF.<br/>"
+                "Elementos orbitais pelo MPC e catálogos estelares (UCAC4/Gaia) via VizieR (CDS, Estrasburgo)."
+            ),
+            "group_articles": (
+                "Links colaborativos (Overleaf &amp; Google Drive) gerenciados exclusivamente por nicoli.rocha@unesp.br."
+            ),
+            "references": (
+                "Metadados bibliográficos obtidos das APIs OpenAlex e arXiv (busca por título)."
+            ),
+            "acknowledgments": (
+                "Equipe atualizada de pesquisadores e estudantes do Grupo ORION com seus respectivos links do Currículo Lattes."
+            ),
+        },
+    },
+    "en": {
+        "authorship": "Author",
+        "source_line_html": "Active source: <strong>{source}</strong> • Auxiliary U/V/W columns ignored automatically on read.",
+        "main_tabs": [
+            "🏠 Home",
+            "☄️ Comets",
+            "🪨 Asteroids",
+            "🛰️ ORION Group",
+        ],
+        "tabs": [
+            "📊 Dashboard & Summary",
+            "📚 Catalog & History",
+            "🌌 Visibility Planner",
+            "➕ Add Records",
+            "🔗 DAMIT & ALCDEF",
+            "🤝 Group Papers",
+            "📄 References",
+            "💙 Team & Acknowledgments",
+        ],
+        "home_author_title": "Nicoli Rocha",
+        "home_author_role": "MSc Student in Physics and Astronomy • UNESP Guaratinguetá • CAPES (DS) Fellow",
+        "home_author_bio": (
+            "Master's student in Physics and Astronomy at São Paulo State University (UNESP), Guaratinguetá campus, "
+            "CAPES (DS) fellow. Her research focuses on observational astronomy and dynamics of asteroids targeted by "
+            "space missions, such as NASA's Lucy Mission, observed at Pico dos Dias Observatory (OPD/LNA, Minas Gerais) "
+            "and smaller Brazilian telescopes. Member of SAB, GDOP, Grupo ORION, and the Latin American Network of "
+            "Planetary Sciences and Space Exploration. Holds a degree in Physics from IFSP Caraguatatuba, with teaching, "
+            "outreach, Pedagogical Residency (PRP/2022–2024), CAPES Inova EaD Arduino research (2023–2025), and the "
+            "Teletandem Brasil virtual exchange with the University of Illinois (2024)."
+        ),
+        "home_orion_title": "About Grupo ORION",
+        "home_orion_bio": (
+            "Grupo ORION (Orbital and Rotational Research in Irregular Objects and Observational astroNomy) studies "
+            "the orbital and rotational dynamics of small Solar System bodies — asteroids and comets — especially "
+            "targets of space missions. The group works on surface dynamics, orbital stability, and photometric "
+            "observations to characterize physical and rotational properties."
+        ),
+        "home_orion_site_btn": "🌐 Open official Grupo ORION website",
+        "home_lattes_btn": "📄 Open Lattes CV",
+        "comet_tabs": ["Bright comets", "New comets", "Orbital elements", "Observations"],
+        "ast_tabs": [
+            "Bright asteroids",
+            "NEO approaches",
+            "Bright NEO",
+            "Trans-Neptunian",
+            "Main belt",
+            "Jupiter Trojans",
+        ],
+        "ack_title": "💙 Team & Acknowledgments — ORION Group",
+        "ack_subtitle": "Researchers and students who build the ORION Group.",
+        "ack_body": (
+            "We sincerely thank all **collaborators, astronomers, researchers, professors, amateur astronomers, "
+            "students, and scientists** who contribute observations, analyses, modeling, discussions, and scientific "
+            "support to the **ORION Group**."
+        ),
+        "ack_search": "Filter by name or institution:",
+        "ack_researchers_heading": "Researchers",
+        "ack_students_heading": "Students",
+        "ack_pubs_heading": "ORION Group Reference Publications",
+        "attributions": {
+            "home": (
+                "Academic profile and overview curated by Nicoli Rocha (nicoli.rocha@unesp.br).<br/>"
+                "Grupo ORION — Orbital and Rotational Research in Irregular Objects and Observational astroNomy."
+            ),
+            "comets_bright": (
+                "Orbital elements provided by MPC (Minor Planet Center).<br/>"
+                "Observations contributed worldwide via COBS (Comet Observation Database).<br/>"
+                "Calculations inspired by AAPlus / Jean Meeus. NGC2000 (VizieR/CDS) and Tycho2 (ESO)."
+            ),
+            "comets_new": (
+                "Orbital elements provided by MPC and PCCP confirmation list. Observations via COBS.<br/>"
+                "Calculations based on Jean Meeus. NGC2000 (VizieR/CDS) and Tycho2 (ESO)."
+            ),
+            "comets_elements": (
+                "Orbital elements provided by MPC (Minor Planet Center). Magnitude parameters via COBS / MPC."
+            ),
+            "comets_obs": (
+                "Counts computed locally from Observacoes_Astro.xlsx (no third-party personal observation counts)."
+            ),
+            "asteroids": (
+                "Live NEO close approach data from NASA/JPL CNEOS CAD API.<br/>"
+                "Orbital elements and classifications from NASA/JPL SBDB and MPC."
+            ),
+            "dashboard": (
+                "Observation logs curated by Nicoli Rocha (Observacoes_Astro.xlsx). Visual summaries generated locally."
+            ),
+            "catalog": (
+                "Object catalog, observatory coordinates, and session logs from Observacoes_Astro.xlsx."
+            ),
+            "planner": (
+                "Orbital elements and ephemerides from NASA/JPL SBDB &amp; Horizons. Computed with Astropy &amp; Astroplan."
+            ),
+            "register": (
+                "Records structured for Observacoes_Astro.xlsx and Google Sheets. Auxiliary U–W columns ignored."
+            ),
+            "links": (
+                "3D shape models by DAMIT (Charles University) and lightcurves by ALCDEF. Stars via VizieR (CDS)."
+            ),
+            "group_articles": (
+                "Collaborative manuscript links (Overleaf &amp; Drive) managed exclusively by nicoli.rocha@unesp.br."
+            ),
+            "references": (
+                "Literature metadata retrieved from OpenAlex and arXiv APIs (title-matching search)."
+            ),
+            "acknowledgments": (
+                "Updated roster of ORION Group researchers and students with Lattes CV links."
+            ),
+        },
+    },
+    "es": {
+        "authorship": "Autoría",
+        "source_line_html": "Fuente activa: <strong>{source}</strong> • Columnas auxiliares U/V/W ignoradas automáticamente al leer.",
+        "main_tabs": [
+            "🏠 Inicio",
+            "☄️ Cometas",
+            "🪨 Asteroides",
+            "🛰️ Grupo ORION",
+        ],
+        "tabs": [
+            "📊 Panel y Resumen",
+            "📚 Catálogo e Historial",
+            "🌌 Planificador de Visibilidad",
+            "➕ Nuevos Registros",
+            "🔗 DAMIT & ALCDEF",
+            "🤝 Artículos del Grupo",
+            "📄 Referencias",
+            "💙 Equipo y Agradecimientos",
+        ],
+        "home_author_title": "Nicoli Rocha",
+        "home_author_role": "Maestranda en Física y Astronomía • UNESP Guaratinguetá • Becaria CAPES (DS)",
+        "home_author_bio": (
+            "Estudiante de Maestría en Física y Astronomía en la UNESP (Guaratinguetá), becaria (DS) CAPES. "
+            "Investiga astronomía observacional y dinámica de asteroides objetivo de misiones espaciales, como la "
+            "Misión Lucy de la NASA, observados en el OPD/LNA y telescopios brasileños. Socia de SAB, integrante de "
+            "GDOP, Grupo ORION y la Red Latinoamericana de Ciencias Planetarias. Licenciada en Física por IFSP "
+            "Caraguatatuba, con participación en PRP/2022–2024, CAPES Inova EaD Arduino (2023–2025) e intercambio "
+            "virtual Teletandem Brasil con la Universidad de Illinois (2024)."
+        ),
+        "home_orion_title": "Sobre el Grupo ORION",
+        "home_orion_bio": (
+            "El Grupo ORION (Orbital and Rotational Research in Irregular Objects and Observational astroNomy) "
+            "estudia la dinámica orbital y rotacional de pequeños cuerpos del Sistema Solar — asteroides y cometas — "
+            "especialmente objetivos de misiones espaciales, combinando dinámica superficial, estabilidad orbital "
+            "y fotometría observacional."
+        ),
+        "home_orion_site_btn": "🌐 Abrir sitio oficial del Grupo ORION",
+        "home_lattes_btn": "📄 Abrir Currículo Lattes",
+        "comet_tabs": ["Cometas brillantes", "Nuevos cometas", "Elementos orbitales", "Observaciones"],
+        "ast_tabs": [
+            "Asteroides brillantes",
+            "Aproximaciones NEO",
+            "NEO brillantes",
+            "Transneptuniano",
+            "Cinturón principal",
+            "Troyanos de Júpiter",
+        ],
+        "ack_title": "💙 Equipo y Agradecimientos — Grupo ORION",
+        "ack_subtitle": "Investigadores y estudiantes que construyen el Grupo ORION.",
+        "ack_body": (
+            "Agradecemos profundamente a todos los **colaboradores, astrónomos, investigadores, profesores, "
+            "astrónomos aficionados, estudiantes y científicos** que contribuyen con observaciones, análisis, modelado, "
+            "discusiones y apoyo científico al **Grupo ORION**."
+        ),
+        "ack_search": "Filtrar por nombre o institución:",
+        "ack_researchers_heading": "Investigadores",
+        "ack_students_heading": "Estudiantes",
+        "ack_pubs_heading": "Publicaciones de Referencia del Grupo ORION",
+        "attributions": {
+            "home": (
+                "Perfil académico organizado por Nicoli Rocha (nicoli.rocha@unesp.br).<br/>"
+                "Grupo ORION — Orbital and Rotational Research in Irregular Objects and Observational astroNomy."
+            ),
+            "comets_bright": (
+                "Elementos orbitales por MPC (Minor Planet Center). Observaciones vía COBS.<br/>"
+                "Cálculos basados en Jean Meeus. Catálogos NGC2000 (VizieR/CDS) y Tycho2 (ESO)."
+            ),
+            "comets_new": (
+                "Elementos orbitales por MPC y lista PCCP. Observaciones vía COBS.<br/>"
+                "Cálculos basados en Jean Meeus. NGC2000 (VizieR/CDS) y Tycho2 (ESO)."
+            ),
+            "comets_elements": (
+                "Elementos orbitales proporcionados por MPC. Parámetros de magnitud vía COBS / MPC."
+            ),
+            "comets_obs": (
+                "Recuentos calculados localmente desde Observacoes_Astro.xlsx (sin datos de terceros)."
+            ),
+            "asteroids": (
+                "Aproximaciones NEO en vivo desde la API pública NASA/JPL CNEOS CAD.<br/>"
+                "Elementos orbitales y clasificaciones desde NASA/JPL SBDB y MPC."
+            ),
+            "dashboard": (
+                "Registros observacionales curados por Nicoli Rocha (Observacoes_Astro.xlsx)."
+            ),
+            "catalog": (
+                "Catálogo de objetos, observatorios e historial desde Observacoes_Astro.xlsx."
+            ),
+            "planner": (
+                "Efemérides y elementos desde NASA/JPL SBDB y Horizons. Calculado con Astropy &amp; Astroplan."
+            ),
+            "register": (
+                "Registros para Observacoes_Astro.xlsx y Google Sheets. Columnas auxiliares U–W ignoradas."
+            ),
+            "links": (
+                "Modelos 3D por DAMIT (Charles University) y curvas de luz por ALCDEF. Estrellas vía VizieR."
+            ),
+            "group_articles": (
+                "Enlaces colaborativos (Overleaf &amp; Drive) gestionados exclusivamente por nicoli.rocha@unesp.br."
+            ),
+            "references": (
+                "Metadatos bibliográficos obtenidos de OpenAlex y arXiv (búsqueda por título)."
+            ),
+            "acknowledgments": (
+                "Equipo actualizado de investigadores y estudiantes del Grupo ORION con enlaces de Currículo Lattes."
+            ),
+        },
+    },
+}

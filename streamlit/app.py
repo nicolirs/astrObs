@@ -32,8 +32,11 @@ from orion_i18n import (
     GROUP_FULL_TITLE,
     I18N,
     LANG_OPTIONS,
-    ORION_MEMBERS,
+    NICOLI_LATTES_URL,
     ORION_PUBLICATIONS,
+    ORION_RESEARCHERS,
+    ORION_SITE_URL,
+    ORION_STUDENTS,
 )
 
 # ==============================================================================
@@ -53,6 +56,7 @@ ADMIN_EMAIL = "nicoli.rocha@unesp.br"
 ASSETS_DIR = Path(__file__).parent / "assets"
 LOGO_ORION_PATH = ASSETS_DIR / "logo_orion.png"
 LOGO_NR_PATH = ASSETS_DIR / "logo_nr.png"
+ALLSKY_GLOBE_PATH = ASSETS_DIR / "allsky_globe.jpg"
 GROUP_ARTICLES_PATH = Path("group_articles.json")
 
 EXCEL_PATH = Path("Observacoes_Astro.xlsx")
@@ -891,8 +895,261 @@ def search_references_by_title(raw_query: str, strict_name: bool = True) -> Tupl
     return df_refs, (err_msg if df_refs.empty else None)
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def fetch_neo_approaches(limit: int = 25) -> Tuple[pd.DataFrame, Optional[str]]:
+    """Consulta aproximações próximas à Terra (NEO) ao vivo na API pública NASA/JPL CNEOS CAD."""
+    url = f"https://ssd-api.jpl.nasa.gov/cad.api?dist-max=0.05&date-min=now&sort=date&limit={limit}"
+    try:
+        resp = requests.get(url, timeout=20)
+        if resp.status_code != 200:
+            return pd.DataFrame(), f"Erro na API JPL CAD (HTTP {resp.status_code})."
+        payload = resp.json()
+        fields = payload.get("fields") or []
+        data = payload.get("data") or []
+        if not fields or not data:
+            return pd.DataFrame(), None
+        df = pd.DataFrame(data, columns=fields)
+        keep = [c for c in ["des", "cd", "dist", "v_rel", "h"] if c in df.columns]
+        out = df[keep].rename(
+            columns={
+                "des": "Objeto",
+                "cd": "Data (UT)",
+                "dist": "Distância (AU)",
+                "v_rel": "v_rel (km/s)",
+                "h": "H (mag abs.)",
+            }
+        )
+        return out, None
+    except Exception as exc:
+        return pd.DataFrame(), f"Falha ao consultar JPL CAD: {exc}"
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def fetch_sbdb_query_df(url: str) -> Tuple[pd.DataFrame, Optional[str]]:
+    """Consulta o NASA/JPL SBDB Query API (cometas e classes de asteroides)."""
+    try:
+        resp = requests.get(url, timeout=20)
+        if resp.status_code != 200:
+            return pd.DataFrame(), f"Erro na API JPL SBDB Query (HTTP {resp.status_code})."
+        payload = resp.json()
+        fields = payload.get("fields") or []
+        data = payload.get("data") or []
+        if not fields or not data:
+            return pd.DataFrame(), None
+        df = pd.DataFrame(data, columns=fields)
+        return df.rename(
+            columns={
+                "full_name": "Objeto",
+                "class": "Classe",
+                "H": "H",
+                "q": "q (AU)",
+                "e": "e",
+                "i": "i (°)",
+                "tp_cal": "Periélio",
+            }
+        ), None
+    except Exception as exc:
+        return pd.DataFrame(), f"Falha ao consultar JPL SBDB Query: {exc}"
+
+
+def render_home_tab(tr: Dict[str, object]) -> None:
+    st.markdown(f"## {tr['home_author_title']}")
+    st.caption(str(tr["home_author_role"]))
+    with st.container(border=True):
+        st.write(str(tr["home_author_bio"]))
+        st.link_button(str(tr["home_lattes_btn"]), NICOLI_LATTES_URL)
+
+    st.divider()
+    st.markdown(f"## {tr['home_orion_title']}")
+    with st.container(border=True):
+        st.write(str(tr["home_orion_bio"]))
+        st.link_button(str(tr["home_orion_site_btn"]), ORION_SITE_URL)
+
+    render_footer("home")
+
+
+def render_comets_tab(tr: Dict[str, object], obj_df: pd.DataFrame, obs_df: pd.DataFrame) -> None:
+    ct1, ct2, ct3, ct4 = st.tabs(tr["comet_tabs"])  # type: ignore[arg-type]
+
+    with ct1:
+        st.subheader("Bright comets in the coming 3 months")
+        st.write(
+            "The below table lists comets expected to become brighter than magnitude 15 in the coming 3 months. "
+            "Query live NASA/JPL SBDB records below or visit MPC / COBS."
+        )
+        c1, c2 = st.columns([2, 1])
+        if c1.button("Consultar Cometas (NASA/JPL SBDB)", key="btn_bright_comets", type="primary"):
+            with st.spinner("Consultando NASA/JPL SBDB..."):
+                df_c, err_c = fetch_sbdb_query_df(
+                    "https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=full_name,class,H,q,e,i,tp_cal&sb-kind=c&sort=H&limit=20"
+                )
+                st.session_state["bright_comets_df"] = df_c
+                st.session_state["bright_comets_err"] = err_c
+        c2.link_button("Abrir COBS", "https://cobs.si/", use_container_width=True)
+        if st.session_state.get("bright_comets_err"):
+            st.error(st.session_state["bright_comets_err"])
+        elif "bright_comets_df" in st.session_state and not st.session_state["bright_comets_df"].empty:
+            st.dataframe(st.session_state["bright_comets_df"], use_container_width=True, hide_index=True)
+
+        if ALLSKY_GLOBE_PATH.exists():
+            st.image(
+                str(ALLSKY_GLOBE_PATH),
+                caption="All-sky chart (illustrative Mollweide projection with equatorial grid, ecliptic, and Milky Way).",
+                use_container_width=True,
+            )
+        with st.expander("Terminology"):
+            st.markdown(
+                "- **delta**: Distance between comet and Earth in AU\n"
+                "- **radius**: Distance between comet and Sun in AU\n"
+                "- **magn**: Magnitude (brightness) estimate\n"
+                "- **elong**: Elongation in degrees (angle Sun–Earth–comet)\n"
+                "- **AU**: Astronomical Unit (149,597,870.7 km)\n"
+                "- **Perihelion**: Date when the comet is closest to the Sun"
+            )
+        render_footer("comets_bright")
+
+    with ct2:
+        st.subheader("Recently discovered comets (past 6 months)")
+        st.markdown(
+            "For possible comets still needing confirmation, see: "
+            "[MPC PCCP Tabular](https://www.minorplanetcenter.net/iau/NEO/pccp_tabular.html)"
+        )
+        if st.button("Consultar Cometas Recentes (NASA/JPL SBDB)", key="btn_new_comets", type="primary"):
+            with st.spinner("Consultando NASA/JPL SBDB..."):
+                df_n, err_n = fetch_sbdb_query_df(
+                    "https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=full_name,class,H,q,e,i,tp_cal&sb-kind=c&sort=-tp&limit=20"
+                )
+                st.session_state["new_comets_df"] = df_n
+                st.session_state["new_comets_err"] = err_n
+        if st.session_state.get("new_comets_err"):
+            st.error(st.session_state["new_comets_err"])
+        elif "new_comets_df" in st.session_state and not st.session_state["new_comets_df"].empty:
+            st.dataframe(st.session_state["new_comets_df"], use_container_width=True, hide_index=True)
+
+        if ALLSKY_GLOBE_PATH.exists():
+            st.image(
+                str(ALLSKY_GLOBE_PATH),
+                caption="All-sky chart (illustrative Mollweide projection).",
+                use_container_width=True,
+            )
+        with st.expander("Terminology"):
+            st.markdown(
+                "- **delta**: Distance between comet and Earth in AU\n"
+                "- **radius**: Distance between comet and Sun in AU\n"
+                "- **magn**: Magnitude (brightness) estimate\n"
+                "- **elong**: Elongation in degrees (angle Sun–Earth–comet)\n"
+                "- **AU**: Astronomical Unit (149,597,870.7 km)\n"
+                "- **Perihelion**: Date when the comet is closest to the Sun\n"
+                "- **H₀**: Absolute magnitude (magnitude at a distance of 1 AU)"
+            )
+        render_footer("comets_new")
+
+    with ct3:
+        st.subheader("Orbital elements for software packages")
+        links = [
+            ("Minor Planet Center (Soft00Cmt)", "https://www.minorplanetcenter.net/iau/Ephemerides/Comets/Soft00Cmt.txt"),
+            ("Guide (Project Pluto)", "https://www.projectpluto.com/"),
+            ("Starry Night (Sienna Software)", "https://starrynight.com/"),
+            ("TheSky (Software Bisque) ¹", "https://www.bisque.com/"),
+            ("MegaStar V4.x (E.L.B. Software)", "https://www.willbell.com/"),
+            ("SkyMap (SkyMap Software)", "https://www.skymap.com/"),
+            ("Xephem (E. Downey)", "https://www.clearskyinstitute.com/xephem/"),
+            ("SkyTools v2 (Skyhound) ²", "https://www.skyhound.com/"),
+            ("KStars (KDE) ³", "https://kstars.kde.org/"),
+        ]
+        for label, url in links:
+            st.markdown(f"- [{label}]({url})")
+        st.caption(
+            "¹ TheSky6 does not allow loading more than 1000 comets or e > 2 (no 2I/Borisov). TheSkyX supports up to 1100 comets with e <= 5.\n\n"
+            "² Format for retired version 2 only. Later versions fetch data directly from Skyhound.\n\n"
+            "³ Disable 'Auto Online Update' in KStars solar system settings and replace `comets.dat`."
+        )
+        render_footer("comets_elements")
+
+    with ct4:
+        st.subheader("Comet observations (Observacoes_Astro.xlsx)")
+        st.caption(
+            "Contadores calculados exclusivamente a partir do seu próprio banco de dados local "
+            "(sem misturar estatísticas pessoais de terceiros)."
+        )
+        comet_mask_obj = obj_df["tipo"].astype(str).str.lower().str.contains("comet|cometa", na=False)
+        comet_names = set(obj_df.loc[comet_mask_obj, "nome"].astype(str).str.strip().str.lower())
+        obs_names = obs_df["objeto"].astype(str).str.strip().str.lower() if not obs_df.empty else pd.Series([], dtype=str)
+        comet_obs_mask = obs_names.isin(comet_names) | obs_names.str.startswith("c/") | obs_names.str.match(r"^\d+p")
+        comet_obs_df = obs_df[comet_obs_mask] if not obs_df.empty else pd.DataFrame()
+
+        k1, k2, k3 = st.columns(3)
+        k1.metric("Cometas no catálogo", int(comet_mask_obj.sum()))
+        k2.metric("Cometas únicos observados", int(comet_obs_df["objeto"].nunique()) if not comet_obs_df.empty else 0)
+        k3.metric("Sessões registradas", int(len(comet_obs_df)))
+
+        with st.expander("Terminology"):
+            st.markdown(
+                "- **magnitude**: brightness estimate of the comet\n"
+                "- **coma**: size estimate of the comet's coma, measured in arcminutes\n"
+                "- **condensation**: degree of condensation (0 = completely diffuse, 9 = completely stellar)"
+            )
+        render_footer("comets_obs")
+
+
+def render_asteroids_tab(tr: Dict[str, object], obj_df: pd.DataFrame) -> None:
+    ast_tabs = st.tabs(tr["ast_tabs"])  # type: ignore[arg-type]
+    specs = [
+        ("bright", "MBA", "Objetos mais brilhantes (H crescente) — MBA"),
+        ("neo_cad", "CAD", "Aproximações próximas à Terra (NASA/JPL CNEOS CAD)"),
+        ("bright_neo", "APO", "NEOs brilhantes (Apollo/Amor/Aten) — NASA/JPL SBDB"),
+        ("tno", "TNO", "Objetos Transnetunianos (TNO)"),
+        ("mba", "MBA", "Cinturão Principal (Main Belt Asteroids)"),
+        ("tjn", "TJN", "Troianos de Júpiter (Jupiter Trojans)"),
+    ]
+    for tab_obj, (key, sb_class, heading) in zip(ast_tabs, specs):
+        with tab_obj:
+            st.subheader(heading)
+            if sb_class == "CAD":
+                if st.button("Carregar aproximações NEO ao vivo (NASA/JPL CAD)", key="btn_neo_cad", type="primary"):
+                    with st.spinner("Consultando NASA/JPL CAD..."):
+                        df_neo, err_neo = fetch_neo_approaches(limit=25)
+                        st.session_state["neo_cad_df"] = df_neo
+                        st.session_state["neo_cad_err"] = err_neo
+                if st.session_state.get("neo_cad_err"):
+                    st.error(st.session_state["neo_cad_err"])
+                elif "neo_cad_df" in st.session_state and not st.session_state["neo_cad_df"].empty:
+                    st.dataframe(st.session_state["neo_cad_df"], use_container_width=True, hide_index=True)
+            else:
+                if st.button(f"Consultar NASA/JPL SBDB ({sb_class})", key=f"btn_ast_{key}", type="primary"):
+                    with st.spinner(f"Consultando classe {sb_class} no JPL SBDB..."):
+                        url = f"https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=full_name,class,H,q,e,i,tp_cal&sb-kind=a&sb-class={sb_class}&sort=H&limit=20"
+                        df_a, err_a = fetch_sbdb_query_df(url)
+                        st.session_state[f"ast_df_{key}"] = df_a
+                        st.session_state[f"ast_err_{key}"] = err_a
+                if st.session_state.get(f"ast_err_{key}"):
+                    st.error(st.session_state[f"ast_err_{key}"])
+                elif f"ast_df_{key}" in st.session_state and not st.session_state[f"ast_df_{key}"].empty:
+                    st.dataframe(st.session_state[f"ast_df_{key}"], use_container_width=True, hide_index=True)
+
+            # Filtro correspondente no catálogo local
+            local_df = obj_df.copy()
+            if key == "bright":
+                local_df = local_df.sort_values("magnitude", ascending=True, na_position="last").head(15)
+            elif key == "bright_neo":
+                local_df = local_df[local_df["tipo"].astype(str).str.lower().str.contains("neo", na=False)]
+            elif key == "tno":
+                local_df = local_df[local_df["tipo"].astype(str).str.lower().str.contains("tno|trans", na=False)]
+            elif key == "mba":
+                local_df = local_df[local_df["tipo"].astype(str).str.lower().str.contains("asteroide|main|cint", na=False)]
+            elif key == "tjn":
+                local_df = local_df[
+                    local_df["tipo"].astype(str).str.lower().str.contains("tro", na=False)
+                    | local_df["nome"].astype(str).str.lower().str.contains("eurybates", na=False)
+                ]
+            if not local_df.empty:
+                st.markdown(f"**No seu catálogo local ({len(local_df)}):**")
+                st.dataframe(local_df, use_container_width=True, hide_index=True)
+            render_footer("asteroids")
+
+
 # ==============================================================================
-# INTERFACE PRINCIPAL (8 ABAS + SELETOR DE IDIOMA PT / EN / ES NO CANTO SUPERIOR DIREITO)
+# INTERFACE PRINCIPAL (HOME • COMETAS • ASTEROIDES • GRUPO ORION)
 # ==============================================================================
 objetos_df, observatorios_df, observacoes_df, fonte_dados = load_data()
 st.session_state["active_data_source"] = fonte_dados
@@ -920,7 +1177,19 @@ tr = I18N.get(active_lang, I18N["pt"])
 
 render_branding_header(active_lang)
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs(tr["tabs"])  # type: ignore[arg-type]
+main_home, main_comets, main_asteroids, main_orion = st.tabs(tr["main_tabs"])  # type: ignore[arg-type]
+
+with main_home:
+    render_home_tab(tr)
+
+with main_comets:
+    render_comets_tab(tr, objetos_df, observacoes_df)
+
+with main_asteroids:
+    render_asteroids_tab(tr, objetos_df)
+
+with main_orion:
+    tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs(tr["tabs"])  # type: ignore[arg-type]
 
 # ------------------------------------------------------------------------------
 # ABA 1: PAINEL & RESUMO
@@ -1695,44 +1964,42 @@ with tab7:
     render_footer("references")
 
 # ------------------------------------------------------------------------------
-# ABA 8: AGRADECIMENTOS & GRUPO ORION
+# ABA 8: EQUIPE & AGRADECIMENTOS — GRUPO ORION
 # ------------------------------------------------------------------------------
 with tab8:
     st.subheader(str(tr["ack_title"]))
     st.caption(str(tr["ack_subtitle"]))
     st.info(str(tr["ack_body"]))
-    st.warning(str(tr["ack_pending_note"]))
 
     orion_filter = st.text_input(str(tr["ack_search"]), key="orion_member_filter")
-    members_rows = []
     q_low = orion_filter.strip().lower()
-    for m in ORION_MEMBERS:
-        if q_low and q_low not in f"{m['nome']} {m['citacao']} {m['instituicao']}".lower():
-            continue
-        lattes_val = str(m["lattes"]).strip()
-        members_rows.append(
-            {
-                str(tr["ack_col_name"]): m["nome"],
-                str(tr["ack_col_cited"]): m["citacao"],
-                str(tr["ack_col_lattes"]): lattes_val if lattes_val else str(tr["ack_lattes_pending"]),
-                str(tr["ack_col_inst"]): m["instituicao"],
-                str(tr["ack_col_pubs"]): m["pubs"],
-            }
-        )
 
-    st.markdown(f"### {tr['ack_members_heading']} ({len(members_rows)})")
-    if members_rows:
-        df_members = pd.DataFrame(members_rows)
+    res_rows = [
+        m for m in ORION_RESEARCHERS
+        if not q_low or q_low in f"{m['Nome']} {m['Instituição']}".lower()
+    ]
+    stu_rows = [
+        m for m in ORION_STUDENTS
+        if not q_low or q_low in f"{m['Nome']} {m['Instituição']}".lower()
+    ]
+
+    st.markdown(f"### {tr['ack_researchers_heading']} ({len(res_rows)})")
+    if res_rows:
         st.dataframe(
-            df_members,
+            pd.DataFrame(res_rows),
             use_container_width=True,
             hide_index=True,
-            column_config={
-                str(tr["ack_col_lattes"]): st.column_config.LinkColumn(str(tr["ack_col_lattes"])),
-            },
+            column_config={"Lattes": st.column_config.LinkColumn("Currículo Lattes")},
         )
-    else:
-        st.info("Nenhum membro encontrado para esse filtro.")
+
+    st.markdown(f"### {tr['ack_students_heading']} ({len(stu_rows)})")
+    if stu_rows:
+        st.dataframe(
+            pd.DataFrame(stu_rows),
+            use_container_width=True,
+            hide_index=True,
+            column_config={"Lattes": st.column_config.LinkColumn("Currículo Lattes")},
+        )
 
     st.divider()
     st.markdown(f"### {tr['ack_pubs_heading']} ({len(ORION_PUBLICATIONS)})")
